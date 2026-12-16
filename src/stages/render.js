@@ -76,12 +76,14 @@ export function buildClipVideoFilter({ media, clip, width, height, fps }) {
     const yExpr = `max(0,min(ih-ih/zoom,${fy.toFixed(3)}*ih-(ih/zoom/2)))`;
 
     if (needsContainBlur) {
-      // Zero-crop full-frame presentation for portrait, square (1:1), 4:3, and ultrawide photos
+      // Zero-crop full-frame presentation + 2x supersampled zoompan to eliminate integer-pixel jitter
+      const ssW = width * 2;
+      const ssH = height * 2;
       return [
         `[0:v]split=2[bg][fg]`,
-        `[bg]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},boxblur=28:4,eq=brightness=-0.16,setsar=1[bg2]`,
-        `[fg]scale=${width}:${height}:force_original_aspect_ratio=decrease,setsar=1[fg2]`,
-        `[bg2][fg2]overlay=(W-w)/2:(H-h)/2,zoompan=z='min(${startScale}+on*${step},${endScale})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${lenFrames}:s=${width}x${height}:fps=${fps},setpts=PTS-STARTPTS,setsar=1,format=yuv420p[vout]`,
+        `[bg]scale=${ssW}:${ssH}:force_original_aspect_ratio=increase,crop=${ssW}:${ssH},boxblur=40:4,eq=brightness=-0.16,setsar=1[bg2]`,
+        `[fg]scale=${ssW}:${ssH}:force_original_aspect_ratio=decrease,setsar=1[fg2]`,
+        `[bg2][fg2]overlay=(W-w)/2:(H-h)/2,zoompan=z='min(${startScale}+on*${step},${endScale})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${lenFrames}:s=${ssW}x${ssH}:fps=${fps},scale=${width}:${height}:flags=lanczos,setpts=PTS-STARTPTS,setsar=1,format=yuv420p[vout]`,
       ].join(';');
     }
 
@@ -90,7 +92,8 @@ export function buildClipVideoFilter({ media, clip, width, height, fps }) {
     return [
       `scale=${baseW}:${baseH}:force_original_aspect_ratio=increase`,
       `crop=${baseW}:${baseH}`,
-      `zoompan=z='min(${startScale}+on*${step},${endScale})':x='${xExpr}':y='${yExpr}':d=${lenFrames}:s=${width}x${height}:fps=${fps}`,
+      `zoompan=z='min(${startScale}+on*${step},${endScale})':x='${xExpr}':y='${yExpr}':d=${lenFrames}:s=${baseW}x${baseH}:fps=${fps}`,
+      `scale=${width}:${height}:flags=lanczos`,
       'setpts=PTS-STARTPTS',
       'setsar=1',
       'format=yuv420p',

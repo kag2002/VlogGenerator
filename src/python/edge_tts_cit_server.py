@@ -11,6 +11,7 @@ import wave
 import edge_tts
 
 VOICES = [
+    {"voice_id": "Hoài My (Nữ - Trẻ trung tinh nghịch)", "edge_voice": "vi-VN-HoaiMyNeural", "rate": "+7%", "pitch": "+10Hz"},
     {"voice_id": "Hoài My (Nữ - Vui tươi)", "edge_voice": "vi-VN-HoaiMyNeural", "rate": "+5%", "pitch": "+2Hz"},
     {"voice_id": "Hoài My (Nữ - Tự nhiên)", "edge_voice": "vi-VN-HoaiMyNeural", "rate": "+2%", "pitch": "+0Hz"},
     {"voice_id": "Nam Minh (Nam - Tự nhiên)", "edge_voice": "vi-VN-NamMinhNeural", "rate": "+3%", "pitch": "+0Hz"},
@@ -23,12 +24,18 @@ def synthesize_wav(text: str, voice_id: str, speed: float, ffmpeg_bin: str, samp
     if not cfg:
         return None, f"Voice not found: {voice_id}"
 
-    # Combine base rate with requested speed multiplier
+    # Combine base rate and base pitch with requested speed/pitch overrides
     base_pct = int(cfg["rate"].replace("%", "").replace("+", ""))
     delta_pct = int(round((speed - 1.0) * 100))
     total_pct = max(-30, min(40, base_pct + delta_pct))
     rate_str = f"{total_pct:+d}%"
-    pitch_str = pitch_override if pitch_override else cfg["pitch"]
+
+    base_hz = int(cfg["pitch"].replace("Hz", "").replace("+", ""))
+    if pitch_override:
+        ov_hz = int(str(pitch_override).replace("Hz", "").replace("+", ""))
+        pitch_str = f"{max(-15, min(25, base_hz + ov_hz)):+d}Hz"
+    else:
+        pitch_str = cfg["pitch"]
 
     with tempfile.TemporaryDirectory() as td:
         mp3_path = os.path.join(td, "out.mp3")
