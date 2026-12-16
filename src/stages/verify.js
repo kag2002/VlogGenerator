@@ -105,15 +105,17 @@ export function validateEdl({ edl, mediaIndex, voiceTiming, sourceRoot, theme = 
     errors.push(`EDL không phủ kín [0, ${duration}): kết thúc tại frame ${expectedStart}.`);
   }
 
-  // Validate overlays
+  // Validate overlays (including strict non-overlap for Captions)
   const maxLines = theme?.caption?.maxLines ?? 2;
   const maxChars = theme?.caption?.maxCharsPerLine ?? 42;
+  const captions = [];
   for (let i = 0; i < (edl.overlays || []).length; i++) {
     const ov = edl.overlays[i];
     if (ov.start < 0 || ov.end > duration || ov.end <= ov.start) {
       errors.push(`Overlay #${i} (${ov.type}): khoảng frame [${ov.start}, ${ov.end}) ngoài [0, ${duration}).`);
     }
     if (ov.type === 'Caption') {
+      captions.push(ov);
       const lines = ov.props?.lines || [];
       if (lines.length > maxLines) {
         errors.push(`Overlay Caption #${i} (cue ${ov.cue}): ${lines.length} dòng > ${maxLines}.`);
@@ -123,6 +125,14 @@ export function validateEdl({ edl, mediaIndex, voiceTiming, sourceRoot, theme = 
           errors.push(`Overlay Caption #${i} (cue ${ov.cue}): dòng quá dài (${l.length} > ${maxChars} ký tự): "${l}".`);
         }
       }
+    }
+  }
+  captions.sort((a, b) => a.start - b.start);
+  for (let i = 1; i < captions.length; i++) {
+    if (captions[i].start < captions[i - 1].end) {
+      errors.push(
+        `Overlay Caption chồng nhau giữa cue ${captions[i - 1].cue} [${captions[i - 1].start},${captions[i - 1].end}) và cue ${captions[i].cue} [${captions[i].start},${captions[i].end}).`
+      );
     }
   }
 

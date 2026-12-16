@@ -1,34 +1,35 @@
 {
-  "name": "aitc-clean-vlog",
-  "fontFamily": "-apple-system, BlinkMacSystemFont, \"SF Pro Display\", \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+  "name": "aitc-vietnamese-playful-pro",
+  "fontFamily": "\"Be Vietnam Pro\", ui-rounded, \"SF Pro Rounded\", \"SF Pro Display\", -apple-system, BlinkMacSystemFont, \"Helvetica Neue\", Arial, sans-serif",
+  "googleFontCss": "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,600;0,700;0,800;0,900;1,700&display=swap",
   "safeMarginRatio": 0.05,
   "colors": {
-    "bgDark": "rgba(10, 15, 28, 0.84)",
-    "bgCard": "rgba(15, 23, 42, 0.90)",
-    "borderSubtle": "rgba(148, 163, 184, 0.28)",
+    "bgDark": "rgba(11, 16, 30, 0.86)",
+    "bgCard": "rgba(15, 23, 42, 0.92)",
+    "borderSubtle": "rgba(255, 255, 255, 0.16)",
     "textPrimary": "#ffffff",
-    "textSecondary": "#cbd5e1",
-    "accentYellow": "#facc15",
+    "textSecondary": "#e2e8f0",
+    "accentYellow": "#fde047",
     "accentCyan": "#38bdf8",
     "accentPink": "#f472b6",
     "mapTrack": "#38bdf8",
-    "mapDot": "#facc15"
+    "mapDot": "#fde047"
   },
   "typography": {
     "captionSize16x9": 44,
     "captionSize9x16": 42,
     "captionWeight": 800,
-    "titleSize": 36,
-    "chapterSize": 64,
-    "tagSize": 26,
-    "endTitleSize": 60,
+    "titleSize": 34,
+    "chapterSize": 62,
+    "tagSize": 25,
+    "endTitleSize": 56,
     "endSubSize": 32
   },
   "caption": {
     "maxLines": 2,
     "maxCharsPerLine": 42,
     "paddingY": 14,
-    "paddingX": 28,
-    "borderRadius": 14
+    "paddingX": 30,
+    "borderRadius": 16
   }
 }

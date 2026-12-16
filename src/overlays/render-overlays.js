@@ -38,7 +38,8 @@ export async function renderOverlaysToPngs(overlays, { width = 1920, height = 10
     try {
       const page = await browser.newPage({ viewport: { width, height } });
       for (const item of toRender) {
-        await page.setContent(item.html, { waitUntil: 'load' });
+        await page.setContent(item.html, { waitUntil: 'networkidle', timeout: 8000 }).catch(() => {});
+        await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2000))])).catch(() => {});
         await page.screenshot({ path: item.pngPath, omitBackground: true });
       }
     } finally {

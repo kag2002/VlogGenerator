@@ -1,9 +1,11 @@
 import { splitTextIntoCaptionChunks, wrapCaptionLines } from '../overlays/components.js';
 
 function pickHighlight(chunkText, highlightTerms = []) {
-  const lower = chunkText.toLowerCase();
   for (const h of highlightTerms) {
-    if (lower.includes(h.word.toLowerCase())) {
+    const escaped = h.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const strictCase = /^[A-Z0-9]{2,}$/.test(h.word) || h.word.includes('AI');
+    const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, strictCase ? 'u' : 'iu');
+    if (re.test(chunkText)) {
       return h;
     }
   }
@@ -83,11 +85,34 @@ export function buildEdlFromPlan({
       let rem = cueFrames;
       for (let i = 0; i < count; i++) {
         let len = i === count - 1 ? rem : Math.max(12, Math.round((cueFrames * weights[i]) / totalW));
+        const seg = segMap.get(planned[i].segment);
+        const media = seg ? mediaMap.get(seg.media) : null;
+        if (media?.type === 'image' && i < count - 1 && len > 140) {
+          len = 140;
+        }
         // Avoid leaving last shot < 12 frames
         const minRest = (count - 1 - i) * 12;
         if (rem - len < minRest) len = Math.max(12, rem - minRest);
         rawLens.push(len);
         rem -= len;
+      }
+      // If last shot is a still image and > 148 frames, shift overflow back to earlier video shots
+      if (count > 1 && rawLens[count - 1] > 148) {
+        const lastSeg = segMap.get(planned[count - 1].segment);
+        const lastMedia = lastSeg ? mediaMap.get(lastSeg.media) : null;
+        if (lastMedia?.type === 'image') {
+          let overflow = rawLens[count - 1] - 145;
+          rawLens[count - 1] = 145;
+          for (let i = 0; i < count - 1 && overflow > 0; i++) {
+            const s = segMap.get(planned[i].segment);
+            const m = s ? mediaMap.get(s.media) : null;
+            if (m?.type === 'video') {
+              rawLens[i] += overflow;
+              overflow = 0;
+            }
+          }
+          if (overflow > 0) rawLens[0] += overflow;
+        }
       }
     }
 
@@ -198,12 +223,13 @@ export function buildEdlFromPlan({
       if (ev) prevEventId = ev.id;
     }
 
-    // Build word-synced Captions for spoken cues (<= 2 lines x 42 chars)
+    // Build word-synced Captions for spoken cues (<= 2 lines x 42 chars, strictly non-overlapping)
     if (!tc.silent && tc.text && tc.speechFrames > 0) {
       const displayText = tc.text.replace(/\[[^\]]+\]/g, '').replace(/\s+/g, ' ').trim();
       const chunks = splitTextIntoCaptionChunks(displayText, 42, 2);
       const words = tc.words || [];
       let wIdx = 0;
+      const cueCaptions = [];
 
       for (let ci = 0; ci < chunks.length; ci++) {
         const chunkWords = chunks[ci];
@@ -217,25 +243,33 @@ export function buildEdlFromPlan({
         let eFrame;
         if (startWord && endWord) {
           sFrame = startWord.startFrame;
-          eFrame = Math.max(sFrame + 12, endWord.endFrame + 4);
+          eFrame = Math.max(sFrame + 10, endWord.endFrame + 2);
         } else {
-          const span = Math.max(12, Math.floor(tc.speechFrames / chunks.length));
+          const span = Math.max(10, Math.floor(tc.speechFrames / chunks.length));
           sFrame = cueStart + ci * span;
           eFrame = ci === chunks.length - 1 ? cueStart + tc.speechFrames : sFrame + span;
         }
         eFrame = Math.min(cueEnd, eFrame);
-        if (eFrame > sFrame) {
-          overlays.push({
-            type: 'Caption',
-            cue: tc.n,
-            start: sFrame,
-            end: eFrame,
-            props: {
-              text: chunkStr,
-              lines,
-              highlight: pickHighlight(chunkStr, highlightTerms),
-            },
-          });
+        cueCaptions.push({
+          type: 'Caption',
+          cue: tc.n,
+          start: sFrame,
+          end: eFrame,
+          props: {
+            text: chunkStr,
+            lines,
+            highlight: pickHighlight(chunkStr, highlightTerms),
+          },
+        });
+      }
+
+      // Guarantee strict non-overlap between consecutive caption overlays
+      for (let ci = 0; ci < cueCaptions.length; ci++) {
+        if (ci > 0 && cueCaptions[ci].start < cueCaptions[ci - 1].end) {
+          cueCaptions[ci - 1].end = cueCaptions[ci].start;
+        }
+        if (cueCaptions[ci].end > cueCaptions[ci].start) {
+          overlays.push(cueCaptions[ci]);
         }
       }
     }

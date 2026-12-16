@@ -22,9 +22,18 @@ function makeSineWavBuffer(sec = 1.5, sampleRate = 24000) {
 }
 
 test('pronunciation dict replacement and tag validation/stripping', () => {
-  const dict = { AI: 'ây ai', hackathon: 'hách ca thon', 'NASA Space Apps Challenge': 'na xa' };
+  const dict = {
+    'AI Thực chiến': 'ây ai thực chiến',
+    AI: 'ây ai',
+    hackathon: 'hách ca thon',
+    'NASA Space Apps Challenge': 'na xa',
+  };
   const out = applyPronunciation('Đi học AI và thi hackathon NASA Space Apps Challenge!', dict);
   assert.equal(out, 'Đi học ây ai và thi hách ca thon na xa!');
+
+  // Ensure Vietnamese "ai" ("who") is NOT replaced and no double replacement occurs
+  const titleOut = applyPronunciation('Tôi là ai sau AI Thực chiến? Ai ngờ đi học AI lại vui thế!', dict);
+  assert.equal(titleOut, 'Tôi là ai sau ây ai thực chiến? Ai ngờ đi học ây ai lại vui thế!');
 
   assert.equal(stripVoiceTags('Xin chào [cười] mọi người [nghỉ 1.5s] nhé'), 'Xin chào mọi người nhé');
   assert.equal(validateVoiceTags('Xin chào [cười]', { supportsEmotions: true }).length, 0);

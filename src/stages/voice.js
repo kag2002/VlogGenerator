@@ -38,9 +38,14 @@ async function probeAudioDuration(wavPath) {
   };
 }
 
-async function runWhisperAlign(wavPath, { model = 'small', language = 'vi' } = {}) {
+async function runWhisperBatchAlign(wavPaths, { model = 'small', language = 'vi' } = {}) {
+  if (!wavPaths.length) return {};
   const script = path.join(VLOG_DIR, 'src', 'python', 'whisper_align.py');
-  const { stdout } = await runCmd(VENV_PYTHON, [script, '--model', model, '--language', language, wavPath]);
+  const { stdout } = await runCmd(
+    VENV_PYTHON,
+    [script, '--model', model, '--language', language, '--batch'],
+    { input: JSON.stringify(wavPaths) }
+  );
   return JSON.parse(stdout);
 }
 
@@ -211,12 +216,67 @@ export async function runVoiceStage(id, opts = {}) {
   const paddedFiles = [];
   let cursorFrame = 0;
 
-  // 2. Sequential generation + per-cue SHA-256 cache + Whisper alignment
+  // 2a. Sequential generation + per-cue SHA-256 cache
+  const prepared = [];
+  const wavsToAlign = [];
+
   for (const cue of cues) {
     const nn = String(cue.n).padStart(2, '0');
     const paddedWav = path.join(paddedDir, `${nn}.wav`);
 
     if (cue.silent) {
+      prepared.push({ cue, nn, paddedWav, silent: true });
+      continue;
+    }
+
+    const pronouncedText = applyPronunciation(cue.text, pronounce);
+    const cacheKey = sha256Text(
+      JSON.stringify({ pronouncedText, voiceId, speed, temperature, seed, engine: health.engine })
+    );
+    const partWav = path.join(partsDir, `${nn}.wav`);
+    const cachedEntry = oldManifest.cues?.[String(cue.n)];
+
+    let hitCache = false;
+    if (cachedEntry?.cacheKey === cacheKey && fs.existsSync(partWav) && fs.statSync(partWav).size > 44) {
+      hitCache = true;
+    } else {
+      console.log(`[voice] Sinh giọng cue ${cue.n}/${cues.length} (${pronouncedText.slice(0, 52)}...)`);
+      const res = await citGenerate({
+        baseUrl,
+        text: pronouncedText,
+        voiceId,
+        speed,
+        temperature,
+        seed,
+        language: 'vi',
+      });
+      fs.writeFileSync(partWav, res.wavBuffer);
+      // Persist cache entry immediately so interruptions never lose generated audio
+      oldManifest.cues = oldManifest.cues || {};
+      oldManifest.cues[String(cue.n)] = { cacheKey, partFile: `voice/parts/${nn}.wav` };
+      fs.writeFileSync(manifestPath, JSON.stringify({ ...manifest, cues: oldManifest.cues }, null, 2) + '\n', 'utf8');
+    }
+
+    const probed = await probeAudioDuration(partWav);
+    const needsAlign = !skipWhisper && !(hitCache && cachedEntry?.alignment);
+    if (needsAlign) wavsToAlign.push(partWav);
+    prepared.push({
+      cue, nn, partWav, paddedWav, silent: false,
+      pronouncedText, cacheKey, hitCache, cachedEntry, speechSec: probed.duration,
+    });
+  }
+
+  // 2b. Single-load batch Whisper alignment for all newly generated cues
+  let batchWhisper = {};
+  if (wavsToAlign.length > 0) {
+    console.log(`[voice] Chạy faster-whisper (${whisperModel}) đo độ khớp & mốc từng từ cho ${wavsToAlign.length} cue...`);
+    batchWhisper = await runWhisperBatchAlign(wavsToAlign, { model: whisperModel, language: 'vi' });
+  }
+
+  // 2c. Score, pad to exact 30fps frame boundaries, and build voice.timing.json
+  for (const item of prepared) {
+    const { cue, nn, paddedWav } = item;
+    if (item.silent) {
       const frames = Math.max(1, Math.round(Number(cue.seconds || 2) * fps));
       const exactSec = frames / fps;
       await generateSilenceWav(paddedWav, exactSec, targetSampleRate);
@@ -239,39 +299,13 @@ export async function runVoiceStage(id, opts = {}) {
       continue;
     }
 
-    const pronouncedText = applyPronunciation(cue.text, pronounce);
-    const cacheKey = sha256Text(
-      JSON.stringify({ pronouncedText, voiceId, speed, temperature, seed, engine: health.engine })
-    );
-    const partWav = path.join(partsDir, `${nn}.wav`);
-    const cachedEntry = oldManifest.cues?.[String(cue.n)];
-
-    let hitCache = false;
-    if (cachedEntry?.cacheKey === cacheKey && fs.existsSync(partWav) && fs.statSync(partWav).size > 44) {
-      hitCache = true;
-    } else {
-      console.log(`[voice] Sinh giọng cue ${cue.n}/${cues.length} (${pronouncedText.slice(0, 48)}...)`);
-      const res = await citGenerate({
-        baseUrl,
-        text: pronouncedText,
-        voiceId,
-        speed,
-        temperature,
-        seed,
-        language: 'vi',
-      });
-      fs.writeFileSync(partWav, res.wavBuffer);
-    }
-
-    const probed = await probeAudioDuration(partWav);
-    const speechSec = probed.duration;
+    const { partWav, pronouncedText, cacheKey, hitCache, cachedEntry, speechSec } = item;
     const speechFrames = Math.max(1, Math.ceil(speechSec * fps));
     const pauseSec = Number(cue.pauseAfter ?? 0.6);
     const pauseFrames = Math.max(0, Math.round(pauseSec * fps));
     const totalCueFrames = speechFrames + pauseFrames;
     const totalCueSec = totalCueFrames / fps;
 
-    // Align via Whisper (or uniform fallback when explicitly skipped in unit tests)
     let alignResult;
     if (skipWhisper) {
       alignResult = alignWordsToScript(cue.text, [], speechSec, fps);
@@ -279,8 +313,7 @@ export async function runVoiceStage(id, opts = {}) {
     } else if (hitCache && cachedEntry?.alignment) {
       alignResult = cachedEntry.alignment;
     } else {
-      const whisper = await runWhisperAlign(partWav, { model: whisperModel, language: 'vi' });
-      // Compare against pronounced text if higher score, but ALWAYS output locked original words!
+      const whisper = batchWhisper[partWav];
       const alignOrig = alignWordsToScript(cue.text, whisper.words, speechSec, fps);
       const alignPron = alignWordsToScript(pronouncedText, whisper.words, speechSec, fps);
       const bestScore = Math.max(alignOrig.score, alignPron.score);
@@ -297,10 +330,9 @@ export async function runVoiceStage(id, opts = {}) {
       );
     }
     if (alignResult.score < 0.65) {
-      console.log(`[WARN] Cue ${cue.n} điểm khớp Whisper thấp (${alignResult.score} < 0.65).`);
+      console.log(`[WARN] Cue ${cue.n} điểm khớp Whisper thấp (${alignResult.score} < 0.65) | nghe: "${alignResult.recognizedText || ''}"`);
     }
 
-    // Pad part wav to exact frame boundary (speechFrames + pauseFrames)
     await padAudioToExactDuration(partWav, paddedWav, totalCueSec, targetSampleRate);
     paddedFiles.push(paddedWav);
 

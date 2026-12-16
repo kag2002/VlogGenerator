@@ -28,21 +28,32 @@ export function wrapCaptionLines(text, maxChars = 42, maxLines = 2) {
 
 export function splitTextIntoCaptionChunks(text, maxCharsPerLine = 42, maxLines = 2) {
   const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const maxTotal = maxCharsPerLine * maxLines;
   const chunks = [];
   let i = 0;
   while (i < words.length) {
     const chunkWords = [];
+    let lastPunctIdx = -1;
     while (i < words.length) {
       const candidate = [...chunkWords, words[i]].join(' ');
       const lines = wrapCaptionLines(candidate, maxCharsPerLine, maxLines + 1);
       if (lines.length <= maxLines && lines.every((l) => l.length <= maxCharsPerLine)) {
         chunkWords.push(words[i]);
+        if (/[,:;.!?]$/.test(words[i]) && candidate.length >= maxTotal * 0.42) {
+          lastPunctIdx = chunkWords.length;
+        }
         i++;
       } else if (chunkWords.length === 0) {
         chunkWords.push(words[i]);
         i++;
         break;
       } else {
+        // Prefer breaking at last natural clause punctuation if available
+        if (lastPunctIdx > 0 && lastPunctIdx < chunkWords.length) {
+          const rewind = chunkWords.length - lastPunctIdx;
+          chunkWords.splice(lastPunctIdx);
+          i -= rewind;
+        }
         break;
       }
     }
@@ -61,7 +72,9 @@ function highlightCaptionHtml(line, highlight, theme) {
   };
   const color = colorMap[highlight.color] || theme.colors.accentYellow;
   const escapedWord = escHtml(highlight.word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(${escapedWord})`, 'iu');
+  const strictCase = /^[A-Z0-9]{2,}$/.test(highlight.word) || highlight.word.includes('AI');
+  const flags = strictCase ? 'gu' : 'giu';
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(${escapedWord})(?![\\p{L}\\p{N}_])`, flags);
   return safe.replace(re, `<span style="color:${color}">$1</span>`);
 }
 
@@ -171,12 +184,12 @@ export function renderOverlayHtml(overlay, theme, { width = 1920, height = 1080,
         ? p.lines
         : wrapCaptionLines(p.text || '', theme.caption.maxCharsPerLine, theme.caption.maxLines);
       const fontSize = isPortrait ? theme.typography.captionSize9x16 : theme.typography.captionSize16x9;
-      const bottomPx = isPortrait ? safeY + 120 : safeY + 16;
+      const bottomPx = isPortrait ? safeY + 120 : safeY + 14;
       const linesHtml = lines
         .map((line) => `<div>${highlightCaptionHtml(line, p.highlight, theme)}</div>`)
         .join('');
       inner = `<div style="position:absolute;left:${safeX}px;right:${safeX}px;bottom:${bottomPx}px;display:flex;justify-content:center;">
-        <div style="background:${theme.colors.bgDark};color:${theme.colors.textPrimary};padding:${theme.caption.paddingY}px ${theme.caption.paddingX}px;border-radius:${theme.caption.borderRadius}px;font-size:${fontSize}px;font-weight:${theme.typography.captionWeight};line-height:1.3;text-align:center;text-shadow:0 2px 6px rgba(0,0,0,0.75);box-shadow:0 6px 24px rgba(0,0,0,0.5);border:1px solid ${theme.colors.borderSubtle};max-width:100%;">
+        <div style="background:${theme.colors.bgDark};color:${theme.colors.textPrimary};padding:${theme.caption.paddingY}px ${theme.caption.paddingX}px;border-radius:${theme.caption.borderRadius}px;font-size:${fontSize}px;font-weight:${theme.typography.captionWeight};line-height:1.36;letter-spacing:-0.01em;text-align:center;-webkit-text-stroke:1.2px rgba(0,0,0,0.55);paint-order:stroke fill;text-shadow:0 3px 10px rgba(0,0,0,0.85);box-shadow:0 10px 30px rgba(0,0,0,0.55);border:1.5px solid ${theme.colors.borderSubtle};max-width:100%;">
           ${linesHtml}
         </div>
       </div>`;
@@ -206,8 +219,12 @@ export function renderOverlayHtml(overlay, theme, { width = 1920, height = 1080,
       inner = '';
   }
 
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  const fontLink = theme.googleFontCss
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${theme.googleFontCss}" rel="stylesheet">`
+    : '';
+
+  return `<!doctype html><html><head><meta charset="utf-8">${fontLink}<style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { width: ${width}px; height: ${height}px; background: transparent; font-family: ${theme.fontFamily}; overflow: hidden; -webkit-font-smoothing: antialiased; }
+    body { width: ${width}px; height: ${height}px; background: transparent; font-family: ${theme.fontFamily}; overflow: hidden; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   </style></head><body>${inner}</body></html>`;
 }

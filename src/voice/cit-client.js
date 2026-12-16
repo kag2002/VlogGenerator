@@ -3,15 +3,39 @@ import { getCitBaseUrl, getCitHeaders } from '../utils/paths.js';
 export const EMOTION_TAGS = new Set(['cười', 'thở dài', 'hắng giọng']);
 
 export function applyPronunciation(text, pronounceDict = {}) {
-  let out = String(text || '');
-  const entries = Object.entries(pronounceDict || {}).sort((a, b) => b[0].length - a[0].length);
+  const entries = Object.entries(pronounceDict || {})
+    .filter(([k]) => Boolean(k))
+    .sort((a, b) => b[0].length - a[0].length);
+  if (entries.length === 0) return String(text || '');
+
+  // Single-pass replacement so already-replaced Vietnamese phonetics are never re-replaced.
+  // All-uppercase acronyms (e.g. "AI", "AITC", "VAIC") match case-sensitively so Vietnamese
+  // words like "ai" ("who") are NEVER mis-replaced as "ây ai".
+  const exactMap = new Map();
+  const ciMap = new Map();
+  const patternParts = [];
+
   for (const [term, phonetic] of entries) {
-    if (!term) continue;
+    const isStrictCase = /^[A-Z0-9]{2,}$/.test(term) || term.includes('AI');
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu');
-    out = out.replace(re, phonetic);
+    if (isStrictCase) {
+      exactMap.set(term, phonetic);
+      patternParts.push(escaped);
+    } else {
+      ciMap.set(term.toLowerCase(), phonetic);
+      // Generate case-insensitive char class only for ASCII letters so single regex stays 'gu'
+      const ciPattern = escaped.replace(/[A-Za-z]/g, (ch) => `[${ch.toLowerCase()}${ch.toUpperCase()}]`);
+      patternParts.push(ciPattern);
+    }
   }
-  return out;
+
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${patternParts.join('|')})(?![\\p{L}\\p{N}_])`, 'gu');
+  return String(text || '').replace(re, (match) => {
+    if (exactMap.has(match)) return exactMap.get(match);
+    const lower = match.toLowerCase();
+    if (ciMap.has(lower)) return ciMap.get(lower);
+    return match;
+  });
 }
 
 export function stripVoiceTags(text) {
