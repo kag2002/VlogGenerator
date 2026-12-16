@@ -1,0 +1,37 @@
+# Media files (never commit raw or generated media)
+*.jpg
+*.JPG
+*.jpeg
+*.JPEG
+*.heic
+*.HEIC
+*.png
+*.PNG
+*.webp
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.mkv
+*.avi
+*.wav
+*.WAV
+*.mp3
+*.MP3
+*.m4a
+*.aac
+*.srt
+
+# Dependencies, virtualenvs, caches, secrets
+node_modules/
+.venv/
+.cache/
+.env
+.env.*
+*.log
+.DS_Store
+
+# Generated project outputs (keep only sample templates if any)
+projects/*/
+!projects/.gitkeep
+!projects/sample/
