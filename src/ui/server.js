@@ -285,6 +285,16 @@ export function createUiServer() {
         return;
       }
 
+      const pubMatch = pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)\/publish$/);
+      if (req.method === 'POST' && pubMatch) {
+        const body = await readJsonBody(req);
+        const pubPath = path.join(getProjectDir(pubMatch[1]), 'deliver', 'PUBLISH.json');
+        fs.mkdirSync(path.dirname(pubPath), { recursive: true });
+        fs.writeFileSync(pubPath, JSON.stringify(body, null, 2) + '\n', 'utf8');
+        sendJson(res, 200, { ok: true, publish: body });
+        return;
+      }
+
       const runMatch = pathname.match(/^\/api\/projects\/([a-zA-Z0-9_-]+)\/run$/);
       if (req.method === 'POST' && runMatch) {
         const body = await readJsonBody(req);

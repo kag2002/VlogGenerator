@@ -108,9 +108,24 @@
     video { width: 100%; max-height: 520px; border-radius: 10px; background: #000; }
     audio { height: 30px; width: 210px; }
     form.fb { display: grid; grid-template-columns: 90px 150px 120px 1fr auto; gap: 8px; margin-bottom: 12px; }
-    input, select {
+    input, select, textarea {
       background: #070b14; border: 1px solid var(--border); color: var(--text);
-      padding: 8px 10px; border-radius: 8px; font-size: 13px;
+      padding: 8px 10px; border-radius: 8px; font-size: 13px; font-family: inherit;
+    }
+    textarea { width: 100%; min-height: 180px; line-height: 1.5; resize: vertical; }
+    .thumb-preview {
+      position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
+      background: #070b14; border: 1px solid var(--border);
+    }
+    .thumb-preview img { width: 100%; height: 100%; object-fit: cover; filter: brightness(0.78); }
+    .thumb-overlay {
+      position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center;
+      padding: 24px; text-align: center;
+      background: linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.15) 55%, transparent 100%);
+    }
+    .thumb-overlay span {
+      font-size: 28px; font-weight: 900; color: #fde047; line-height: 1.2;
+      text-shadow: 0 3px 12px rgba(0,0,0,0.95); letter-spacing: -0.01em;
     }
   </style>
 </head>
@@ -241,6 +256,27 @@
       }
     }
 
+    let selectedThumbIdx = 0;
+    function selectThumbText(idx) {
+      selectedThumbIdx = idx;
+      renderMain();
+    }
+
+    async function savePublish(ev) {
+      ev.preventDefault();
+      const pub = currentDetail.publish || { titles: [], thumbnailTexts: [], description: '', hashtags: [] };
+      const desc = document.getElementById('pubDesc').value;
+      const tagsRaw = document.getElementById('pubTags').value;
+      const hashtags = tagsRaw.split(/\s+/).map((s) => s.trim()).filter(Boolean).map((s) => (s.startsWith('#') ? s : '#' + s));
+      const updated = { ...pub, description: desc, hashtags };
+      await api(`/api/projects/${currentId}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updated),
+      });
+      await selectProject(currentId);
+    }
+
     function renderMain() {
       const d = currentDetail;
       if (!d) return;
@@ -357,44 +393,54 @@
               </div>
             `).join('')}
           </div>`;
+      } else if (currentTab === 'publish') {
+        const pub = d.publish || { titles: [], thumbnailTexts: [], description: '', hashtags: [] };
+        const hashtagsStr = (pub.hashtags || []).join(' ');
+        const previewImg = d.final16x9?.[d.final16x9.length - 1] || d.qaAutoPngs?.[0] || null;
+        const activeThumb = (pub.thumbnailTexts || [])[selectedThumbIdx] || (pub.thumbnailTexts || [])[0] || d.state.config.title;
+        body = `
+          <div class="grid-2">
+            <div class="card">
+              <h2>Tiêu đề video gợi ý</h2>
+              ${(pub.titles || []).map((t) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#070b14;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px;">
+                  <span>${t}</span>
+                  <button class="btn" style="padding:4px 10px;font-size:11px;flex-shrink:0;" onclick="copyText(${JSON.stringify(t).replace(/"/g, '&quot;')}, this)">Copy</button>
+                </div>`).join('')}
+            </div>
+            <div class="card">
+              <h2>Tiêu đề dán lên ảnh bìa (Thumbnail)</h2>
+              <div class="thumb-preview" style="margin-bottom:10px;">
+                ${previewImg ? `<img src="${fileUrl(previewImg)}" />` : ''}
+                <div class="thumb-overlay"><span>${activeThumb}</span></div>
+              </div>
+              ${(pub.thumbnailTexts || []).map((t, idx) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#070b14;border:1px solid ${idx===selectedThumbIdx?'var(--accent)':'var(--border)'};border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;font-weight:800;color:#fde047;cursor:pointer;" onclick="selectThumbText(${idx})">
+                  <span>${t}</span>
+                  <button class="btn" style="padding:4px 8px;font-size:11px;" onclick="event.stopPropagation();copyText(${JSON.stringify(t).replace(/"/g, '&quot;')}, this)">Copy</button>
+                </div>`).join('')}
+            </div>
+          </div>
+          <form class="card" onsubmit="savePublish(event)">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h2 style="margin:0;">Đoạn nội dung mô tả & Hashtag</h2>
+              <div class="btn-row">
+                <button type="button" class="btn" onclick="copyText(document.getElementById('pubDesc').value, this)">Copy mô tả</button>
+                <button type="button" class="btn" onclick="copyText(document.getElementById('pubTags').value, this)">Copy hashtag</button>
+                <button type="submit" class="btn primary">Lưu thay đổi</button>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Nội dung mô tả (YouTube / Facebook / TikTok):</div>
+            <textarea id="pubDesc">${pub.description || ''}</textarea>
+            <div style="font-size:12px;color:var(--muted);margin:12px 0 6px;">Hashtag (cách nhau bởi dấu cách):</div>
+            <input id="pubTags" style="width:100%;" value="${hashtagsStr.replace(/"/g, '&quot;')}" />
+          </form>`;
       } else if (currentTab === 'deliver') {
-        const pub = d.publish;
-        const hashtagsStr = pub?.hashtags ? pub.hashtags.join(' ') : '';
         body = `
           <div class="card">
             <h2>Xem trước Video thành phẩm</h2>
             ${d.renderMp4 ? `<video controls src="${fileUrl(d.renderMp4)}"></video>` : '<div style="color:var(--muted);">Chưa render MP4.</div>'}
           </div>
-          ${pub ? `
-          <div class="card">
-            <h2>Gợi ý đăng tải (Tiêu đề · Ảnh bìa · Mô tả · Hashtag)</h2>
-            <div class="grid-2" style="margin-bottom:14px;">
-              <div>
-                <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">Tiêu đề video gợi ý</div>
-                ${(pub.titles || []).map((t) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#070b14;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;"><span>${t}</span><button class="btn" style="padding:4px 8px;font-size:11px;" onclick="copyText(${JSON.stringify(t).replace(/"/g, '&quot;')}, this)">Copy</button></div>`).join('')}
-              </div>
-              <div>
-                <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">Tiêu đề dán lên ảnh bìa (Thumbnail)</div>
-                ${(pub.thumbnailTexts || []).map((t) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#070b14;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;font-weight:800;color:#fde047;"><span>${t}</span><button class="btn" style="padding:4px 8px;font-size:11px;" onclick="copyText(${JSON.stringify(t).replace(/"/g, '&quot;')}, this)">Copy</button></div>`).join('')}
-              </div>
-            </div>
-            <div style="margin-bottom:14px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="font-size:12px;font-weight:700;color:var(--accent);">Đoạn nội dung mô tả đăng tải</span>
-                <button class="btn" style="padding:4px 10px;font-size:11px;" onclick="copyText(${JSON.stringify(pub.description || '').replace(/"/g, '&quot;')}, this)">Copy mô tả</button>
-              </div>
-              <pre class="log">${pub.description || ''}</pre>
-            </div>
-            <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="font-size:12px;font-weight:700;color:var(--accent);">Hashtag đề xuất (${(pub.hashtags || []).length} thẻ)</span>
-                <button class="btn" style="padding:4px 10px;font-size:11px;" onclick="copyText(${JSON.stringify(hashtagsStr).replace(/"/g, '&quot;')}, this)">Copy tất cả hashtag</button>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                ${(pub.hashtags || []).map((h) => `<span class="pill done">${h}</span>`).join('')}
-              </div>
-            </div>
-          </div>` : ''}
           <div class="card">
             <h2>6 khung hình kiểm chứng từ MP4 cuối</h2>
             <div class="grid-3">
@@ -421,6 +467,7 @@
           <button class="tab ${currentTab==='voice'?'active':''}" onclick="setTab('voice')">Kịch bản & Giọng đọc</button>
           <button class="tab ${currentTab==='qa'?'active':''}" onclick="setTab('qa')">QA Thị giác & Feedback</button>
           <button class="tab ${currentTab==='deliver'?'active':''}" onclick="setTab('deliver')">Thành phẩm MP4</button>
+          <button class="tab ${currentTab==='publish'?'active':''}" onclick="setTab('publish')">Đăng tải & SEO</button>
         </div>
         ${body}
       `;
