@@ -114,6 +114,7 @@ function getProjectDetail(id) {
   const render9x16 = fs.existsSync(path.join(dir, 'render', `${id}-9x16.mp4`)) ? `render/${id}-9x16.mp4` : null;
   const chaptersPath = path.join(dir, 'deliver', 'chapters.txt');
   const descPath = path.join(dir, 'deliver', 'DESCRIPTION.md');
+  const publishPath = path.join(dir, 'deliver', 'PUBLISH.json');
   const bgmPath = path.join(dir, 'music', 'vlog-upbeat-bgm.wav');
 
   return {
@@ -143,6 +144,7 @@ function getProjectDetail(id) {
     hasBgm: fs.existsSync(bgmPath),
     chapters: fs.existsSync(chaptersPath) ? fs.readFileSync(chaptersPath, 'utf8') : '',
     description: fs.existsSync(descPath) ? fs.readFileSync(descPath, 'utf8') : '',
+    publish: readJsonIfExists(publishPath),
   };
 }
 

@@ -230,6 +230,17 @@
       return `/api/projects/${currentId}/file/${rel}`;
     }
 
+    async function copyText(text, btn) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = 'Đã copy';
+        setTimeout(() => (btn.textContent = orig), 1200);
+      } catch {
+        alert('Không copy được tự động, hãy bôi đen để copy.');
+      }
+    }
+
     function renderMain() {
       const d = currentDetail;
       if (!d) return;
@@ -347,11 +358,43 @@
             `).join('')}
           </div>`;
       } else if (currentTab === 'deliver') {
+        const pub = d.publish;
+        const hashtagsStr = pub?.hashtags ? pub.hashtags.join(' ') : '';
         body = `
           <div class="card">
             <h2>Xem trước Video thành phẩm</h2>
             ${d.renderMp4 ? `<video controls src="${fileUrl(d.renderMp4)}"></video>` : '<div style="color:var(--muted);">Chưa render MP4.</div>'}
           </div>
+          ${pub ? `
+          <div class="card">
+            <h2>Gợi ý đăng tải (Tiêu đề · Ảnh bìa · Mô tả · Hashtag)</h2>
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div>
+                <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">Tiêu đề video gợi ý</div>
+                ${(pub.titles || []).map((t) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#070b14;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;"><span>${t}</span><button class="btn" style="padding:4px 8px;font-size:11px;" onclick="copyText(${JSON.stringify(t).replace(/"/g, '&quot;')}, this)">Copy</button></div>`).join('')}
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">Tiêu đề dán lên ảnh bìa (Thumbnail)</div>
+                ${(pub.thumbnailTexts || []).map((t) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#070b14;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;font-weight:800;color:#fde047;"><span>${t}</span><button class="btn" style="padding:4px 8px;font-size:11px;" onclick="copyText(${JSON.stringify(t).replace(/"/g, '&quot;')}, this)">Copy</button></div>`).join('')}
+              </div>
+            </div>
+            <div style="margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-size:12px;font-weight:700;color:var(--accent);">Đoạn nội dung mô tả đăng tải</span>
+                <button class="btn" style="padding:4px 10px;font-size:11px;" onclick="copyText(${JSON.stringify(pub.description || '').replace(/"/g, '&quot;')}, this)">Copy mô tả</button>
+              </div>
+              <pre class="log">${pub.description || ''}</pre>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-size:12px;font-weight:700;color:var(--accent);">Hashtag đề xuất (${(pub.hashtags || []).length} thẻ)</span>
+                <button class="btn" style="padding:4px 10px;font-size:11px;" onclick="copyText(${JSON.stringify(hashtagsStr).replace(/"/g, '&quot;')}, this)">Copy tất cả hashtag</button>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${(pub.hashtags || []).map((h) => `<span class="pill done">${h}</span>`).join('')}
+              </div>
+            </div>
+          </div>` : ''}
           <div class="card">
             <h2>6 khung hình kiểm chứng từ MP4 cuối</h2>
             <div class="grid-3">
@@ -360,7 +403,7 @@
           </div>
           <div class="grid-2">
             <div class="card"><h2>Chương YouTube (chapters.txt)</h2><pre class="log">${d.chapters || '(chưa có)'}</pre></div>
-            <div class="card"><h2>Mô tả đăng tải (DESCRIPTION.md)</h2><pre class="log">${d.description || '(chưa có)'}</pre></div>
+            <div class="card"><h2>Mô tả kỹ thuật (DESCRIPTION.md)</h2><pre class="log">${d.description || '(chưa có)'}</pre></div>
           </div>`;
       }
 

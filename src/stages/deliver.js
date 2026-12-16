@@ -109,6 +109,50 @@ ${aiLine}
 `;
   fs.writeFileSync(path.join(deliverDir, 'DESCRIPTION.md'), descriptionMd, 'utf8');
 
+  // 3b. PUBLISH.json (Titles, Thumbnail texts, Social description, Hashtags)
+  const publishPath = path.join(deliverDir, 'PUBLISH.json');
+  const publishData = {
+    titles: [
+      `${title} Từ dev ngồi gõ code đến Lab Coach và cúp NASA Space Apps Challenge`,
+      `Đi học AI cho vui, ai ngờ mở khóa cả một thế giới | ${title}`,
+      `Từ đi lính hành quân tới AI Thực chiến tại VinUni: Một năm thay đổi hoàn toàn`,
+      `Học hết sức, chơi hết mình ở AI Thực chiến có gì vui? (Vlog hành trình thật)`,
+    ],
+    thumbnailTexts: [
+      'TÔI LÀ AI SAU AI THỰC CHIẾN?',
+      'ĐI HỌC AI... ẴM LUÔN CÚP NASA!',
+      'TỪ DEV -> ĐI LÍNH -> AI THỰC CHIẾN',
+      'HỌC AI MÀ VUI THẾ NÀY Á?',
+    ],
+    description: [
+      `Nếu ai hỏi mình là ai sau AI Thực chiến, chắc không trả lời gọn trong một chức danh được.`,
+      `Từ một lập trình viên quen ngồi nhìn màn hình, rẽ ngang đi lính học sĩ quan dự bị, rồi liều mình ứng tuyển AI Thực chiến tại VinUni: đi thi, tự chở đồ lên trọ, làm Lab Coach đi tuần bắt học viên ngủ gục, thức xuyên đêm Hackathon, host sân khấu một nghìn học viên, lần đầu được tri ân 20/11 và mang về chiếc cúp NASA Space Apps Challenge.`,
+      `Nếu bạn đang là sinh viên, dev hay người trẻ muốn bước ra khỏi vùng an toàn để học AI theo kiểu thực chiến thật sự, hy vọng chiếc vlog nhỏ này sẽ tiếp thêm động lực cho bạn!`,
+      '',
+      'Các mốc chính:',
+      ...chapters.map((c) => `${formatMmSs(c.startSec)} ${c.title}`),
+      '',
+      aiLine,
+    ].join('\n'),
+    hashtags: [
+      '#AIThucChien',
+      '#AIinAction',
+      '#VinUni',
+      '#HocAI',
+      '#TriTueNhanTao',
+      '#LapTrinhVien',
+      '#DevVietnam',
+      '#SinhVienIT',
+      '#TechVlog',
+      '#Hackathon',
+      '#NASASpaceAppsChallenge',
+      '#LabCoach',
+      '#BuocRaKhoiVungAnToan',
+      '#VlogHanhTrinh',
+    ],
+  };
+  fs.writeFileSync(publishPath, JSON.stringify(publishData, null, 2) + '\n', 'utf8');
+
   // 4. PROMPTS.md (Production log)
   const runs = readRuns(id);
   const feedback = getLatestFeedbackByKey(id);
