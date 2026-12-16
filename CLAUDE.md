@@ -10,8 +10,11 @@
 7. **QA thị giác thực sự:** Luôn mở xem ảnh trong `qa/plan/`, `qa/auto/` và `qa/final/` sau khi chạy verify/render.
 8. **Minh bạch AI:** `deliver/DESCRIPTION.md` và `PROMPTS.md` bắt buộc ghi rõ dòng `Giọng đọc được tạo bằng AI (CIT Voice Studio · <engine> · <voice>)`.
 
-## 2. Nguyên tắc vận hành: Giọng trước, hình sau
-- Khóa lời (`cues.json`) -> sinh giọng qua CIT Voice Studio (`voice.wav` + `voice.timing.json` căn biên frame 30 fps) -> dựng `edl.json` bám đúng số frame thật và mốc từng từ -> verify + QA thị giác độc lập -> render MP4 + SRT -> bàn giao.
+## 2. Nguyên tắc vận hành & chuẩn chất lượng mặc định (đóng gói từ bản v3)
+- **Giọng trước, hình sau:** Khóa lời (`cues.json`) -> sinh giọng có `prosody` từng câu (CIT Voice Studio hoặc Edge-TTS bridge giọng `Hoài My (Nữ - Trẻ trung tinh nghịch)`) -> đo khớp `faster-whisper` (`min >= 0.65`) -> dựng `edl.json` bám đúng frame thật -> verify + QA thị giác -> render MP4 + nhạc nền ducking thông minh -> bàn giao.
+- **Không crop & không rung:** Mọi ảnh/video khác tỉ lệ 16:9 (dọc, vuông 1:1, 4:3, siêu rộng) hiển thị `contain` đủ 100% khung hình trên nền blur; ảnh tĩnh dùng Ken Burns 2x supersampling chống rung.
+- **Không AI slop:** Phụ đề chữ trắng nổi `Be Vietnam Pro` 800 viền tối mềm (không hộp xám), chỉ đặt 4-5 dấu chương tối giản (`chapterStamp`), không gắn nhãn hộp màu đại trà.
+- **Nhạc nền thông minh:** Tự tạo bằng `src/python/generate_vlog_bgm.py` (hoặc file người dùng đưa), tự hạ dưới lời đọc và tắt hẳn trong đoạn âm thanh gốc `nat` (piano, guitar, ban nhạc, lời nói gốc).
 - Dừng đúng 3 điểm duyệt của người dùng: `events`, `script`, `edit`.
 
 ## 3. Lệnh CLI chuẩn (chạy trong `vlog/`)
