@@ -129,6 +129,7 @@ export async function citGenerate({
   text,
   voiceId,
   speed = 1.0,
+  pitch = null,
   temperature = 0.7,
   seed = 42,
   language = 'vi',
@@ -145,6 +146,7 @@ export async function citGenerate({
     use_pronunciation_dict: false,
     language,
   };
+  if (pitch) body.pitch = pitch;
 
   for (let attempt = 0; attempt <= maxRetries503; attempt++) {
     const res = await fetch(`${baseUrl}/api/tts/generate`, {

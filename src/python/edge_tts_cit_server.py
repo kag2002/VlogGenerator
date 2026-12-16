@@ -18,7 +18,7 @@ VOICES = [
 VOICE_MAP = {v["voice_id"]: v for v in VOICES}
 
 
-def synthesize_wav(text: str, voice_id: str, speed: float, ffmpeg_bin: str, sample_rate: int = 24000):
+def synthesize_wav(text: str, voice_id: str, speed: float, ffmpeg_bin: str, sample_rate: int = 24000, pitch_override: str = None):
     cfg = VOICE_MAP.get(voice_id)
     if not cfg:
         return None, f"Voice not found: {voice_id}"
@@ -28,13 +28,14 @@ def synthesize_wav(text: str, voice_id: str, speed: float, ffmpeg_bin: str, samp
     delta_pct = int(round((speed - 1.0) * 100))
     total_pct = max(-30, min(40, base_pct + delta_pct))
     rate_str = f"{total_pct:+d}%"
+    pitch_str = pitch_override if pitch_override else cfg["pitch"]
 
     with tempfile.TemporaryDirectory() as td:
         mp3_path = os.path.join(td, "out.mp3")
         wav_path = os.path.join(td, "out.wav")
 
         async def _gen():
-            comm = edge_tts.Communicate(text, voice=cfg["edge_voice"], rate=rate_str, pitch=cfg["pitch"])
+            comm = edge_tts.Communicate(text, voice=cfg["edge_voice"], rate=rate_str, pitch=pitch_str)
             await comm.save(mp3_path)
 
         last_err = None
@@ -111,8 +112,9 @@ def make_handler(ffmpeg_bin: str):
             text = str(req.get("text", "")).strip()
             voice_id = str(req.get("voice_id", ""))
             speed = float(req.get("speed", 1.0))
+            pitch = req.get("pitch")
 
-            res, err = synthesize_wav(text, voice_id, speed, ffmpeg_bin)
+            res, err = synthesize_wav(text, voice_id, speed, ffmpeg_bin, pitch_override=pitch)
             if err:
                 status = 503 if err.startswith("TRANSIENT:") else 400
                 body = err.encode("utf-8")

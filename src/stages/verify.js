@@ -147,7 +147,9 @@ async function renderQaFrame({ edl, mediaMap, ingestMap, sourceRoot, frame, over
 
   const localSec = ((frame - clip.start) / (edl.fps || 30)) * (clip.speed ?? 1.0);
   const seekSec = media.type === 'image' ? 0 : Math.max(0, (clip.srcIn || 0) + localSec);
-  const isPortrait = media.height > media.width;
+  const targetAR = 1920 / 1080;
+  const srcAR = media.width && media.height ? media.width / media.height : targetAR;
+  const needsContainBlur = Math.abs(srcAR - targetAR) > 0.14;
 
   const activeOverlays = overlayAssets.filter((oa) => frame >= oa.overlay.start && frame < oa.overlay.end);
 
@@ -163,11 +165,11 @@ async function renderQaFrame({ edl, mediaMap, ingestMap, sourceRoot, frame, over
   }
 
   const filters = [];
-  if (isPortrait) {
+  if (needsContainBlur) {
     filters.push(
       '[0:v]split=2[bg][fg]',
-      '[bg]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,boxblur=24:4,eq=brightness=-0.12,setsar=1[bg2]',
-      '[fg]scale=-2:1080,setsar=1[fg2]',
+      '[bg]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,boxblur=28:4,eq=brightness=-0.16,setsar=1[bg2]',
+      '[fg]scale=1920:1080:force_original_aspect_ratio=decrease,setsar=1[fg2]',
       '[bg2][fg2]overlay=(W-w)/2:(H-h)/2,setsar=1[v0]'
     );
   } else {

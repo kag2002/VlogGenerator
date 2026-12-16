@@ -62,20 +62,31 @@ export function buildSrtAndTranscript(voiceTiming, edlOverlays = []) {
 
 export function buildClipVideoFilter({ media, clip, width, height, fps }) {
   const lenFrames = clip.end - clip.start;
-  const durSec = lenFrames / fps;
   const speed = Number(clip.speed ?? 1.0);
   const [fx, fy] = clip.focus || [0.5, 0.45];
-  const targetLandscape = width >= height;
-  const srcPortrait = media.height > media.width;
+  const targetAR = width / height;
+  const srcAR = media.width && media.height ? media.width / media.height : targetAR;
+  const needsContainBlur = Math.abs(srcAR - targetAR) > 0.14;
 
   if (media.type === 'image') {
     const startScale = clip.kenBurns?.startScale ?? 1.0;
-    const endScale = clip.kenBurns?.endScale ?? 1.1;
+    const endScale = clip.kenBurns?.endScale ?? 1.06;
     const step = ((endScale - startScale) / Math.max(1, lenFrames)).toFixed(6);
-    const baseW = width * 2;
-    const baseH = height * 2;
     const xExpr = `max(0,min(iw-iw/zoom,${fx.toFixed(3)}*iw-(iw/zoom/2)))`;
     const yExpr = `max(0,min(ih-ih/zoom,${fy.toFixed(3)}*ih-(ih/zoom/2)))`;
+
+    if (needsContainBlur) {
+      // Zero-crop full-frame presentation for portrait, square (1:1), 4:3, and ultrawide photos
+      return [
+        `[0:v]split=2[bg][fg]`,
+        `[bg]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},boxblur=28:4,eq=brightness=-0.16,setsar=1[bg2]`,
+        `[fg]scale=${width}:${height}:force_original_aspect_ratio=decrease,setsar=1[fg2]`,
+        `[bg2][fg2]overlay=(W-w)/2:(H-h)/2,zoompan=z='min(${startScale}+on*${step},${endScale})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${lenFrames}:s=${width}x${height}:fps=${fps},setpts=PTS-STARTPTS,setsar=1,format=yuv420p[vout]`,
+      ].join(';');
+    }
+
+    const baseW = width * 2;
+    const baseH = height * 2;
     return [
       `scale=${baseW}:${baseH}:force_original_aspect_ratio=increase`,
       `crop=${baseW}:${baseH}`,
@@ -89,17 +100,16 @@ export function buildClipVideoFilter({ media, clip, width, height, fps }) {
   const ptsExpr = speed === 1 ? 'PTS-STARTPTS' : `(PTS-STARTPTS)/${speed}`;
   const trimPart = `setpts=${ptsExpr},fps=${fps}`;
 
-  if (targetLandscape && srcPortrait) {
-    // Portrait video inside 16:9: blurred scaled background + centered foreground (zero black bars)
+  if (needsContainBlur) {
+    // Full-frame contain foreground over softly blurred background (zero unwanted crop, zero black bars)
     return [
       `[0:v]${trimPart},split=2[bg][fg]`,
-      `[bg]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},boxblur=24:4,eq=brightness=-0.12,setsar=1[bg2]`,
-      `[fg]scale=-2:${height},setsar=1[fg2]`,
+      `[bg]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},boxblur=26:4,eq=brightness=-0.14,setsar=1[bg2]`,
+      `[fg]scale=${width}:${height}:force_original_aspect_ratio=decrease,setsar=1[fg2]`,
       `[bg2][fg2]overlay=(W-w)/2:(H-h)/2,trim=end_frame=${lenFrames},setpts=PTS-STARTPTS,setsar=1,format=yuv420p[vout]`,
     ].join(';');
   }
 
-  // Cover-crop around focus point [fx, fy]
   const cropX = `max(0,min(iw-${width},iw*${fx.toFixed(3)}-${width}/2))`;
   const cropY = `max(0,min(ih-${height},ih*${fy.toFixed(3)}-${height}/2))`;
   return `${trimPart},scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}:'${cropX}':'${cropY}',trim=end_frame=${lenFrames},setpts=PTS-STARTPTS,setsar=1,format=yuv420p`;
@@ -213,7 +223,27 @@ async function applyOverlaysChunked(inVideo, overlayAssets, fps, workDir, outVid
   }
 }
 
-async function mixAndNormalizeAudio({ voiceWav, clipAudioTrack, musicPath, totalSec, loudness = -14, workDir, outAudio }) {
+function buildBgmVolumeExpr(voiceTiming) {
+  if (!voiceTiming || !Array.isArray(voiceTiming.cues)) return '0.14';
+  const fps = voiceTiming.fps || 30;
+  // Mute BGM during nat-audio cues (piano, live band, speech) and boost slightly during silent intro
+  let expr = '0.13';
+  const introCue = voiceTiming.cues[0];
+  if (introCue?.silent && introCue.audio !== 'nat') {
+    const tEnd = (introCue.frames / fps).toFixed(2);
+    expr = `if(lt(t,${tEnd}),0.34,${expr})`;
+  }
+  for (const c of voiceTiming.cues) {
+    if (c.silent && c.audio === 'nat') {
+      const t0 = Math.max(0, c.startFrame / fps - 0.15).toFixed(2);
+      const t1 = ((c.startFrame + c.frames) / fps + 0.15).toFixed(2);
+      expr = `if(between(t,${t0},${t1}),0.0,${expr})`;
+    }
+  }
+  return expr;
+}
+
+async function mixAndNormalizeAudio({ voiceWav, clipAudioTrack, musicPath, voiceTiming, totalSec, loudness = -14, workDir, outAudio }) {
   const ffmpeg = getFfmpegPath();
   const rawMix = path.join(workDir, 'mix-raw.wav');
 
@@ -225,10 +255,12 @@ async function mixAndNormalizeAudio({ voiceWav, clipAudioTrack, musicPath, total
 
   let filter;
   if (hasMusic) {
+    const volExpr = buildBgmVolumeExpr(voiceTiming);
+    const fadeOutSt = Math.max(0, totalSec - 2.0).toFixed(2);
     filter = [
       `[0:a]aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${totalSec.toFixed(6)},atrim=0:${totalSec.toFixed(6)}[va]`,
       `[1:a]aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${totalSec.toFixed(6)},atrim=0:${totalSec.toFixed(6)}[ca]`,
-      `[2:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${totalSec.toFixed(6)},volume=-20dB[ma]`,
+      `[2:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${totalSec.toFixed(6)},volume='${volExpr}':eval=frame,afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutSt}:d=2.0[ma]`,
       '[va][ca][ma]amix=inputs=3:duration=first:normalize=0[mixed]',
     ].join(';');
   } else {
@@ -408,6 +440,7 @@ async function renderOneAspect({ id, aspect, edl, mediaIndex, ingestData, voiceT
     voiceWav: path.join(projectDir, 'voice', 'voice.wav'),
     clipAudioTrack,
     musicPath,
+    voiceTiming,
     totalSec,
     loudness,
     workDir,

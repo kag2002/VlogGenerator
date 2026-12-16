@@ -15,15 +15,8 @@ function pickHighlight(chunkText, highlightTerms = []) {
 const DEFAULT_HIGHLIGHTS = [
   { word: 'AI Thực chiến', color: 'yellow' },
   { word: 'NASA Space Apps Challenge', color: 'yellow' },
-  { word: 'VinUni', color: 'cyan' },
-  { word: 'hackathon', color: 'pink' },
-  { word: 'lab coach', color: 'cyan' },
-  { word: 'Vin Live Band', color: 'pink' },
-  { word: 'Halloween', color: 'pink' },
   { word: 'vùng an toàn', color: 'yellow' },
   { word: 'một nghìn học viên', color: 'yellow' },
-  { word: 'hai mươi tháng mười một', color: 'cyan' },
-  { word: 'AI', color: 'yellow' },
 ];
 
 export function buildEdlFromPlan({
@@ -204,18 +197,17 @@ export function buildEdlFromPlan({
         audio,
       });
 
-      // Add EventTitle once when entering a major new event (skip montage)
-      if (!isMontage && ev && !seenEventTitles.has(ev.id) && len >= 45 && !tc.silent) {
-        seenEventTitles.add(ev.id);
-        const titleDur = Math.min(75, Math.max(45, len - 10));
+      // Minimal editorial section stamp ONLY when a cue explicitly requests a chapterStamp
+      if (!isMontage && i === 0 && tc.chapterStamp && len >= 40) {
+        const stampDur = Math.min(75, Math.max(45, len - 8));
         overlays.push({
           type: 'EventTitle',
           cue: tc.n,
-          start: clipStart + 6,
-          end: Math.min(clipEnd - 2, clipStart + 6 + titleDur),
+          start: clipStart + 4,
+          end: Math.min(clipEnd - 2, clipStart + 4 + stampDur),
           props: {
-            title: ev.title,
-            accent: seenEventTitles.size % 3 === 0 ? 'pink' : seenEventTitles.size % 2 === 0 ? 'cyan' : 'yellow',
+            title: tc.chapterStamp,
+            accent: 'yellow',
           },
         });
       }
@@ -273,29 +265,6 @@ export function buildEdlFromPlan({
         }
       }
     }
-  }
-
-  // Optional MiniMap if media has >= 2 distinct GPS points
-  const gpsPoints = [];
-  for (const m of mediaIndex.media) {
-    if (Array.isArray(m.gps) && m.gps.length === 2) {
-      const prev = gpsPoints[gpsPoints.length - 1];
-      if (!prev || Math.hypot(prev[0] - m.gps[0], prev[1] - m.gps[1]) > 0.002) {
-        gpsPoints.push(m.gps);
-      }
-    }
-  }
-  if (gpsPoints.length >= 2 && voiceTiming.totalFrames > 300) {
-    overlays.push({
-      type: 'MiniMap',
-      cue: voiceTiming.cues[Math.min(2, voiceTiming.cues.length - 1)]?.n || 1,
-      start: Math.min(180, Math.floor(voiceTiming.totalFrames * 0.15)),
-      end: Math.min(270, Math.floor(voiceTiming.totalFrames * 0.15) + 90),
-      props: {
-        points: gpsPoints.slice(0, 12),
-        label: 'Hành trình Hà Nội · VinUni',
-      },
-    });
   }
 
   return {

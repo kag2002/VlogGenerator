@@ -131,9 +131,13 @@ export function renderOverlayHtml(overlay, theme, { width = 1920, height = 1080,
 
   switch (overlay.type) {
     case 'EventTitle': {
+      // Minimal human editorial chapter stamp (no bulky AI-slop pill box or neon border)
       inner = `<div style="position:absolute;top:${safeY}px;left:${safeX}px;max-width:${width - safeX * 2}px;opacity:${opacity};">
-        <div style="display:inline-flex;align-items:center;gap:14px;background:${theme.colors.bgDark};color:${theme.colors.textPrimary};padding:14px 26px;border-radius:14px;border-left:6px solid ${accentColor};box-shadow:0 8px 24px rgba(0,0,0,0.45);">
-          <span style="font-size:${theme.typography.titleSize}px;font-weight:700;letter-spacing:-0.01em;">${escHtml(p.title)}</span>
+        <div style="display:inline-flex;flex-direction:column;gap:4px;">
+          <div style="display:inline-flex;align-items:center;gap:10px;">
+            <span style="width:18px;height:2.5px;background:${accentColor};display:inline-block;border-radius:2px;box-shadow:0 2px 6px rgba(0,0,0,0.8);"></span>
+            <span style="font-size:${theme.typography.titleSize}px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${theme.colors.textPrimary};text-shadow:0 2px 10px rgba(0,0,0,0.95), 0 1px 3px rgba(0,0,0,0.95);">${escHtml(p.title)}</span>
+          </div>
         </div>
       </div>`;
       break;
@@ -180,16 +184,17 @@ export function renderOverlayHtml(overlay, theme, { width = 1920, height = 1080,
     }
 
     case 'Caption': {
+      // Clean floating cinema/YouTube vlog subtitle: crisp bold white type + dark contour & soft shadow (no heavy AI-slop grey box)
       const lines = Array.isArray(p.lines)
         ? p.lines
         : wrapCaptionLines(p.text || '', theme.caption.maxCharsPerLine, theme.caption.maxLines);
       const fontSize = isPortrait ? theme.typography.captionSize9x16 : theme.typography.captionSize16x9;
-      const bottomPx = isPortrait ? safeY + 120 : safeY + 14;
+      const bottomPx = isPortrait ? safeY + 120 : safeY + 18;
       const linesHtml = lines
         .map((line) => `<div>${highlightCaptionHtml(line, p.highlight, theme)}</div>`)
         .join('');
       inner = `<div style="position:absolute;left:${safeX}px;right:${safeX}px;bottom:${bottomPx}px;display:flex;justify-content:center;">
-        <div style="background:${theme.colors.bgDark};color:${theme.colors.textPrimary};padding:${theme.caption.paddingY}px ${theme.caption.paddingX}px;border-radius:${theme.caption.borderRadius}px;font-size:${fontSize}px;font-weight:${theme.typography.captionWeight};line-height:1.36;letter-spacing:-0.01em;text-align:center;-webkit-text-stroke:1.2px rgba(0,0,0,0.55);paint-order:stroke fill;text-shadow:0 3px 10px rgba(0,0,0,0.85);box-shadow:0 10px 30px rgba(0,0,0,0.55);border:1.5px solid ${theme.colors.borderSubtle};max-width:100%;">
+        <div style="color:${theme.colors.textPrimary};padding:${theme.caption.paddingY}px ${theme.caption.paddingX}px;font-size:${fontSize}px;font-weight:${theme.typography.captionWeight};line-height:1.34;letter-spacing:-0.01em;text-align:center;-webkit-text-stroke:5px rgba(8,12,22,0.88);paint-order:stroke fill;text-shadow:0 4px 14px rgba(0,0,0,0.92), 0 1px 4px rgba(0,0,0,0.95);max-width:100%;">
           ${linesHtml}
         </div>
       </div>`;

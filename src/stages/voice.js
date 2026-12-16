@@ -144,6 +144,16 @@ export async function runVoiceCheck(id, opts = {}) {
   return summary;
 }
 
+const PROSODY_PRESETS = {
+  energetic: { speedMul: 1.05, pitch: '+5Hz' },
+  punchline: { speedMul: 1.01, pitch: '+6Hz' },
+  deadpan: { speedMul: 0.96, pitch: '-2Hz' },
+  shocked: { speedMul: 1.04, pitch: '+7Hz' },
+  warm: { speedMul: 0.92, pitch: '-3Hz' },
+  proud: { speedMul: 1.02, pitch: '+5Hz' },
+  natural: { speedMul: 1.0, pitch: '+1Hz' },
+};
+
 export async function runVoiceStage(id, opts = {}) {
   if (opts.check) {
     return await runVoiceCheck(id, opts);
@@ -230,8 +240,11 @@ export async function runVoiceStage(id, opts = {}) {
     }
 
     const pronouncedText = applyPronunciation(cue.text, pronounce);
+    const preset = PROSODY_PRESETS[cue.prosody] || PROSODY_PRESETS.natural;
+    const cueSpeed = Number((speed * (cue.speedMul || preset.speedMul)).toFixed(3));
+    const cuePitch = cue.pitch || preset.pitch;
     const cacheKey = sha256Text(
-      JSON.stringify({ pronouncedText, voiceId, speed, temperature, seed, engine: health.engine })
+      JSON.stringify({ pronouncedText, voiceId, speed: cueSpeed, pitch: cuePitch, temperature, seed, engine: health.engine })
     );
     const partWav = path.join(partsDir, `${nn}.wav`);
     const cachedEntry = oldManifest.cues?.[String(cue.n)];
@@ -240,12 +253,13 @@ export async function runVoiceStage(id, opts = {}) {
     if (cachedEntry?.cacheKey === cacheKey && fs.existsSync(partWav) && fs.statSync(partWav).size > 44) {
       hitCache = true;
     } else {
-      console.log(`[voice] Sinh giọng cue ${cue.n}/${cues.length} (${pronouncedText.slice(0, 52)}...)`);
+      console.log(`[voice] Sinh giọng cue ${cue.n}/${cues.length} [${cue.prosody || 'natural'}] (${pronouncedText.slice(0, 48)}...)`);
       const res = await citGenerate({
         baseUrl,
         text: pronouncedText,
         voiceId,
-        speed,
+        speed: cueSpeed,
+        pitch: cuePitch,
         temperature,
         seed,
         language: 'vi',
@@ -346,6 +360,8 @@ export async function runVoiceStage(id, opts = {}) {
     timingCues.push({
       n: cue.n,
       section: cue.section || '',
+      chapterStamp: cue.chapterStamp || null,
+      prosody: cue.prosody || 'natural',
       silent: false,
       text: cue.text,
       pronouncedText,

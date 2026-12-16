@@ -1,35 +1,35 @@
 {
-  "name": "aitc-vietnamese-playful-pro",
+  "name": "aitc-human-editorial-vlog",
   "fontFamily": "\"Be Vietnam Pro\", ui-rounded, \"SF Pro Rounded\", \"SF Pro Display\", -apple-system, BlinkMacSystemFont, \"Helvetica Neue\", Arial, sans-serif",
-  "googleFontCss": "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,600;0,700;0,800;0,900;1,700&display=swap",
+  "googleFontCss": "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,500;0,600;0,700;0,800;1,600&display=swap",
   "safeMarginRatio": 0.05,
   "colors": {
-    "bgDark": "rgba(11, 16, 30, 0.86)",
-    "bgCard": "rgba(15, 23, 42, 0.92)",
-    "borderSubtle": "rgba(255, 255, 255, 0.16)",
+    "bgDark": "rgba(10, 14, 24, 0.55)",
+    "bgCard": "rgba(15, 23, 42, 0.82)",
+    "borderSubtle": "rgba(255, 255, 255, 0.22)",
     "textPrimary": "#ffffff",
     "textSecondary": "#e2e8f0",
-    "accentYellow": "#fde047",
-    "accentCyan": "#38bdf8",
-    "accentPink": "#f472b6",
-    "mapTrack": "#38bdf8",
-    "mapDot": "#fde047"
+    "accentYellow": "#fef08a",
+    "accentCyan": "#bae6fd",
+    "accentPink": "#fbcfe8",
+    "mapTrack": "#7dd3fc",
+    "mapDot": "#fef08a"
   },
   "typography": {
     "captionSize16x9": 44,
     "captionSize9x16": 42,
     "captionWeight": 800,
-    "titleSize": 34,
-    "chapterSize": 62,
-    "tagSize": 25,
-    "endTitleSize": 56,
-    "endSubSize": 32
+    "titleSize": 26,
+    "chapterSize": 56,
+    "tagSize": 22,
+    "endTitleSize": 52,
+    "endSubSize": 28
   },
   "caption": {
     "maxLines": 2,
     "maxCharsPerLine": 42,
-    "paddingY": 14,
-    "paddingX": 30,
-    "borderRadius": 16
+    "paddingY": 6,
+    "paddingX": 14,
+    "borderRadius": 8
   }
 }
