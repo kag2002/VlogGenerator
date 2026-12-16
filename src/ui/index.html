@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vlog Studio Local UI</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-2: #1b2440;
+      --border: #273357;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .brand { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand span { color: var(--accent); }
+    .cit-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .proj-list { display: flex; flex-direction: column; gap: 8px; }
+    .proj-item {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+    .proj-item.active { background: var(--panel-2); border-color: var(--accent); }
+    .proj-item .name { font-weight: 700; font-size: 14px; }
+    .proj-item .meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    main { padding: 24px 28px; overflow-y: auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 16px; }
+    .header h1 { font-size: 22px; font-weight: 800; }
+    .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+    .tab {
+      background: transparent; border: none; color: var(--muted); font-size: 13px; font-weight: 600;
+      padding: 10px 14px; cursor: pointer; border-bottom: 2px solid transparent;
+    }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-bottom: 16px;
+    }
+    .card h2 { font-size: 15px; margin-bottom: 12px; color: #e2e8f0; }
+    .stages { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .pill.done { border-color: var(--ok); color: var(--ok); background: rgba(52,211,153,0.1); }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button.btn {
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    button.btn:hover { border-color: var(--accent); }
+    button.btn.primary { background: #0284c7; border-color: #38bdf8; }
+    button.btn.ok { background: #059669; border-color: #34d399; }
+    pre.log {
+      background: #070b14; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-size: 12px; color: #cbd5e1; max-height: 220px; overflow: auto;
+      white-space: pre-wrap; margin-top: 10px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .img-card { background: #070b14; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .img-card img { width: 100%; display: block; }
+    .img-card .cap { padding: 6px 10px; font-size: 12px; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .badge.ok { background: rgba(52,211,153,0.16); color: var(--ok); }
+    .badge.warn { background: rgba(251,191,36,0.16); color: var(--warn); }
+    .badge.err { background: rgba(248,113,113,0.16); color: var(--err); }
+    video { width: 100%; max-height: 520px; border-radius: 10px; background: #000; }
+    audio { height: 30px; width: 210px; }
+    form.fb { display: grid; grid-template-columns: 90px 150px 120px 1fr auto; gap: 8px; margin-bottom: 12px; }
+    input, select {
+      background: #070b14; border: 1px solid var(--border); color: var(--text);
+      padding: 8px 10px; border-radius: 8px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">Vlog <span>Studio</span></div>
+    <div class="cit-box" id="citBox">Đang kiểm tra CIT Voice Studio...</div>
+    <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;">Dự án</div>
+    <div class="proj-list" id="projList"></div>
+  </aside>
+  <main id="main">
+    <div style="color:var(--muted);">Đang tải danh sách dự án...</div>
+  </main>
+
+  <script>
+    let currentId = null;
+    let currentTab = 'overview';
+    let currentDetail = null;
+
+    async function api(path, opts) {
+      const res = await fetch(path, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Lỗi API');
+      return data;
+    }
+
+    async function loadCit() {
+      const box = document.getElementById('citBox');
+      try {
+        const d = await api('/api/cit/health');
+        if (d.ok) {
+          box.innerHTML = `<span class="dot ok"></span><strong>CIT Online</strong><br>${d.health.engine} · ${d.voices.length} giọng`;
+        } else {
+          box.innerHTML = `<span class="dot warn"></span><strong>CIT Offline</strong><br>Mở CIT Voice Studio trước khi sinh giọng`;
+        }
+      } catch {
+        box.innerHTML = `<span class="dot warn"></span><strong>CIT Offline</strong>`;
+      }
+    }
+
+    async function loadProjects() {
+      const { projects } = await api('/api/projects');
+      const list = document.getElementById('projList');
+      list.innerHTML = projects.map((p) => `
+        <button class="proj-item ${p.id === currentId ? 'active' : ''}" onclick="selectProject('${p.id}')">
+          <div class="name">${p.title}</div>
+          <div class="meta">${p.id} · ${p.completedStages.length}/7 stage ${p.hasRender ? '· MP4 sẵn sàng' : ''}</div>
+        </button>
+      `).join('') || '<div style="font-size:12px;color:var(--muted);">Chưa có project nào.</div>';
+
+      if (!currentId && projects.length) {
+        selectProject(projects[0].id);
+      }
+    }
+
+    async function selectProject(id) {
+      currentId = id;
+      currentDetail = await api(`/api/projects/${id}`);
+      loadProjects();
+      renderMain();
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      renderMain();
+    }
+
+    async function approveGate(gate) {
+      try {
+        await api(`/api/projects/${currentId}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gate }),
+        });
+        await selectProject(currentId);
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function runStage(stage, aspect = '16:9') {
+      const logEl = document.getElementById('jobLog');
+      if (logEl) logEl.textContent = `Đang khởi chạy stage "${stage}"...`;
+      const { job } = await api(`/api/projects/${currentId}/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stage, aspect, useBgm: true }),
+      });
+      const timer = setInterval(async () => {
+        const st = await api(`/api/jobs/${job.id}`);
+        if (logEl) logEl.textContent = st.log || `Đang chạy ${stage}...`;
+        if (st.status !== 'running') {
+          clearInterval(timer);
+          await selectProject(currentId);
+        }
+      }, 1500);
+    }
+
+    async function submitFeedback(ev) {
+      ev.preventDefault();
+      const f = ev.target;
+      await api(`/api/projects/${currentId}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cue: f.cue.value ? Number(f.cue.value) : null,
+          code: f.code.value,
+          severity: f.severity.value,
+          message: f.message.value,
+        }),
+      });
+      f.message.value = '';
+      await selectProject(currentId);
+    }
+
+    function fileUrl(rel) {
+      return `/api/projects/${currentId}/file/${rel}`;
+    }
+
+    function renderMain() {
+      const d = currentDetail;
+      if (!d) return;
+      const doneSet = new Set(d.state.completedStages || []);
+      const main = document.getElementById('main');
+
+      let body = '';
+      if (currentTab === 'overview') {
+        body = `
+          <div class="card">
+            <h2>Tiến độ Pipeline (${d.mediaCount} media · ${d.events.length} sự kiện · ${d.cues.length} cue)</h2>
+            <div class="stages">
+              ${d.stages.map((s) => `<span class="pill ${doneSet.has(s) ? 'done' : ''}">${s}</span>`).join('')}
+            </div>
+            <div class="btn-row" style="margin-bottom:12px;">
+              <button class="btn ${d.state.approvals.events.approved ? 'ok' : ''}" onclick="approveGate('events')">1. Duyệt Events ${d.state.approvals.events.approved ? '(OK)' : ''}</button>
+              <button class="btn ${d.state.approvals.script.approved ? 'ok' : ''}" onclick="approveGate('script')">2. Duyệt Script ${d.state.approvals.script.approved ? '(OK)' : ''}</button>
+              <button class="btn ${d.state.approvals.edit.approved ? 'ok' : ''}" onclick="approveGate('edit')">3. Duyệt Edit ${d.state.approvals.edit.approved ? '(OK)' : ''}</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn" onclick="runStage('edit')">Chạy Edit + Verify</button>
+              <button class="btn primary" onclick="runStage('render','16:9')">Render 16:9</button>
+              <button class="btn" onclick="runStage('render','9:16')">Render 9:16</button>
+              <button class="btn" onclick="runStage('deliver')">Chạy Deliver</button>
+            </div>
+            <pre class="log" id="jobLog">Sẵn sàng. Chọn thao tác phía trên để chạy trực tiếp.</pre>
+          </div>
+          <div class="card">
+            <h2>Lịch sử chạy gần nhất (runs.jsonl)</h2>
+            <table>
+              <thead><tr><th>Thời điểm</th><th>Stage</th><th>Actor</th><th>Trạng thái</th></tr></thead>
+              <tbody>
+                ${d.runs.slice(0, 10).map((r) => `<tr><td>${r.startedAt.slice(0,19).replace('T',' ')}</td><td>${r.stage}</td><td>${r.actor}</td><td><span class="badge ${r.status==='ok'?'ok':'err'}">${r.status}</span></td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      } else if (currentTab === 'events') {
+        body = `
+          <div class="card">
+            <h2>Danh sách sự kiện (${d.events.length})</h2>
+            <table>
+              <thead><tr><th>ID</th><th>Tên sự kiện</th><th>Số segment</th><th>Tư liệu</th></tr></thead>
+              <tbody>
+                ${d.events.map((e) => `<tr><td>${e.id}</td><td><strong>${e.title}</strong></td><td>${e.segmentCount}</td><td style="color:var(--muted);font-size:12px;">${e.summary || ''}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h2>Plan Contact Sheets (${d.planSheets.length})</h2>
+            <div class="grid-2">
+              ${d.planSheets.map((s) => `<div class="img-card"><img src="${fileUrl(s)}" loading="lazy" /><div class="cap">${s}</div></div>`).join('')}
+            </div>
+          </div>`;
+      } else if (currentTab === 'voice') {
+        const vtCues = d.voiceTiming?.cues || [];
+        body = `
+          <div class="card">
+            <h2>Kịch bản, Prosody & Điểm khớp Whisper (${vtCues.length} cue · ${d.voiceTiming?.totalSeconds || 0}s)</h2>
+            <table>
+              <thead><tr><th>Cue</th><th>Sắc thái</th><th>Lời đọc</th><th>Whisper</th><th>Nghe thử</th></tr></thead>
+              <tbody>
+                ${vtCues.map((c) => {
+                  const nn = String(c.n).padStart(2, '0');
+                  const sc = c.silent ? '-' : c.score.toFixed(2);
+                  const cls = c.silent ? 'ok' : c.score >= 0.7 ? 'ok' : c.score >= 0.65 ? 'warn' : 'err';
+                  return `<tr>
+                    <td>#${c.n}</td>
+                    <td><span class="badge ok">${c.silent ? 'NAT' : (c.prosody || 'natural')}</span></td>
+                    <td>${c.silent ? '<em>[Âm thanh gốc / Intro]</em>' : c.text}</td>
+                    <td><span class="badge ${cls}">${sc}</span></td>
+                    <td>${c.silent ? '-' : `<audio controls preload="none" src="${fileUrl('voice/parts/' + nn + '.wav')}"></audio>`}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      } else if (currentTab === 'qa') {
+        const byCue = {};
+        for (const p of d.qaAutoPngs) {
+          const m = p.match(/cue-(\d+)-/);
+          if (m) { (byCue[m[1]] = byCue[m[1]] || []).push(p); }
+        }
+        body = `
+          <div class="card">
+            <h2>Ghi nhận Feedback QA (feedback.jsonl · mở chặn: ${d.openBlocking})</h2>
+            <form class="fb" onsubmit="submitFeedback(event)">
+              <input name="cue" type="number" placeholder="Cue #" />
+              <select name="code">
+                <option value="other">other</option>
+                <option value="off-story">off-story</option>
+                <option value="bad-crop">bad-crop</option>
+                <option value="overlap">overlap</option>
+                <option value="text-overflow">text-overflow</option>
+                <option value="unreadable">unreadable</option>
+                <option value="covers-face">covers-face</option>
+                <option value="black-bars">black-bars</option>
+              </select>
+              <select name="severity">
+                <option value="major">major</option>
+                <option value="blocker">blocker</option>
+                <option value="minor">minor</option>
+              </select>
+              <input name="message" required placeholder="Mô tả lỗi cần sửa..." />
+              <button class="btn primary" type="submit">Lưu</button>
+            </form>
+            ${d.feedback.map((f) => `<div style="font-size:12px;margin-bottom:4px;"><span class="badge ${f.status==='verified'?'ok':'warn'}">${f.status}/${f.severity}</span> cue=${f.cue ?? '-'} <code>${f.code}</code>: ${f.message}</div>`).join('') || '<div style="font-size:12px;color:var(--muted);">Chưa có feedback nào.</div>'}
+          </div>
+          <div class="card">
+            <h2>Lưới ảnh QA từng Cue (${Object.keys(byCue).length} cue)</h2>
+            ${Object.entries(byCue).map(([cn, imgs]) => `
+              <div style="margin-bottom:14px;">
+                <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">Cue ${Number(cn)}</div>
+                <div class="grid-3">${imgs.map((img) => `<div class="img-card"><img src="${fileUrl(img)}" loading="lazy" /></div>`).join('')}</div>
+              </div>
+            `).join('')}
+          </div>`;
+      } else if (currentTab === 'deliver') {
+        body = `
+          <div class="card">
+            <h2>Xem trước Video thành phẩm</h2>
+            ${d.renderMp4 ? `<video controls src="${fileUrl(d.renderMp4)}"></video>` : '<div style="color:var(--muted);">Chưa render MP4.</div>'}
+          </div>
+          <div class="card">
+            <h2>6 khung hình kiểm chứng từ MP4 cuối</h2>
+            <div class="grid-3">
+              ${d.final16x9.map((img) => `<div class="img-card"><img src="${fileUrl(img)}" loading="lazy" /></div>`).join('')}
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="card"><h2>Chương YouTube (chapters.txt)</h2><pre class="log">${d.chapters || '(chưa có)'}</pre></div>
+            <div class="card"><h2>Mô tả đăng tải (DESCRIPTION.md)</h2><pre class="log">${d.description || '(chưa có)'}</pre></div>
+          </div>`;
+      }
+
+      main.innerHTML = `
+        <div class="header">
+          <div>
+            <h1>${d.state.config.title || d.id}</h1>
+            <div style="font-size:12px;color:var(--muted);margin-top:4px;">ID: ${d.id} · Giọng: ${d.state.config.voice || '(chưa chọn)'} · Tỉ lệ: ${d.state.config.aspect}</div>
+          </div>
+          <button class="btn" onclick="selectProject('${d.id}')">Làm mới</button>
+        </div>
+        <div class="tabs">
+          <button class="tab ${currentTab==='overview'?'active':''}" onclick="setTab('overview')">Tổng quan & Duyệt</button>
+          <button class="tab ${currentTab==='events'?'active':''}" onclick="setTab('events')">Sự kiện & Contact Sheet</button>
+          <button class="tab ${currentTab==='voice'?'active':''}" onclick="setTab('voice')">Kịch bản & Giọng đọc</button>
+          <button class="tab ${currentTab==='qa'?'active':''}" onclick="setTab('qa')">QA Thị giác & Feedback</button>
+          <button class="tab ${currentTab==='deliver'?'active':''}" onclick="setTab('deliver')">Thành phẩm MP4</button>
+        </div>
+        ${body}
+      `;
+    }
+
+    loadCit();
+    loadProjects();
+  </script>
+</body>
+</html>

@@ -40,6 +40,7 @@ Cách dùng:
   npm run vlog -- feedback <id> --cue <n> [--code <code_name>] [--severity blocker|major|minor] "<nội dung>"
   npm run vlog -- report <id>
   npm run vlog -- verify <id>
+  npm run vlog -- ui [--port 4173]
 `);
 }
 
@@ -175,6 +176,11 @@ async function main() {
     case 'render': {
       const { runRenderStage } = await import('./stages/render.js');
       await runRenderStage(positionals[1], flags);
+      break;
+    }
+    case 'ui': {
+      const { runUiServer } = await import('./ui/server.js');
+      await runUiServer({ port: flags.port || 4173 });
       break;
     }
     default:

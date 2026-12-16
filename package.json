@@ -15,6 +15,7 @@
     "setup": "node ./src/cli.js setup",
     "doctor": "node ./src/cli.js doctor",
     "verify": "node ./src/cli.js verify",
+    "ui": "node ./src/cli.js ui",
     "test": "node --test ./test/*.test.js"
   },
   "dependencies": {
