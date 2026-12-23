@@ -27,7 +27,7 @@ export async function runSetup({ model = 'small', skipModelDownload = false } = 
   }
 
   // 3. Install Python packages (idempotent)
-  console.log('[3/4] Cài đặt faster-whisper, scenedetect, opencv-python-headless, pillow, pillow-heif...');
+  console.log('[3/4] Cài đặt faster-whisper, scenedetect, opencv-python-headless, pillow, pillow-heif, pedalboard, soundfile...');
   execFileSync(
     'uv',
     [
@@ -36,6 +36,8 @@ export async function runSetup({ model = 'small', skipModelDownload = false } = 
       'scenedetect[opencv]>=0.6.4',
       'pillow>=10.0.0',
       'pillow-heif>=0.18.0',
+      'pedalboard>=0.9.0',
+      'soundfile>=0.12.0',
     ],
     { stdio: 'inherit', cwd: VLOG_DIR }
   );

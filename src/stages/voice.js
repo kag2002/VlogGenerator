@@ -21,6 +21,10 @@ import {
   validateVoiceTags,
 } from '../voice/cit-client.js';
 import { alignWordsToScript } from '../voice/align.js';
+import { applyAudioEffects, fitAudioToSlot } from '../voice/audio-post.js';
+import { PROSODY_PRESETS } from '../styles/presets.js';
+
+export { PROSODY_PRESETS };
 
 async function probeAudioDuration(wavPath) {
   const { stdout } = await runCmd(getFfprobePath(), [
@@ -144,15 +148,7 @@ export async function runVoiceCheck(id, opts = {}) {
   return summary;
 }
 
-const PROSODY_PRESETS = {
-  energetic: { speedMul: 1.05, pitch: '+5Hz' },
-  punchline: { speedMul: 1.01, pitch: '+6Hz' },
-  deadpan: { speedMul: 0.96, pitch: '-2Hz' },
-  shocked: { speedMul: 1.04, pitch: '+7Hz' },
-  warm: { speedMul: 0.92, pitch: '-3Hz' },
-  proud: { speedMul: 1.02, pitch: '+5Hz' },
-  natural: { speedMul: 1.0, pitch: '+1Hz' },
-};
+// Canonical PROSODY_PRESETS is imported from ../styles/presets.js
 
 export async function runVoiceStage(id, opts = {}) {
   if (opts.check) {
@@ -170,6 +166,8 @@ export async function runVoiceStage(id, opts = {}) {
   const whisperModel = opts.model || 'small';
   const skipWhisper = Boolean(opts['skip-whisper']);
   const allowLowScore = Boolean(opts['allow-low-score']);
+  const tidyPausesAll = Boolean(opts['tidy-pauses']);
+  const voiceFx = opts['voice-fx'] || state.config.voiceFx || 'none';
 
   const cuesPath = path.join(projectDir, 'cues.json');
   const pronouncePath = path.join(projectDir, 'pronounce.json');
@@ -243,8 +241,22 @@ export async function runVoiceStage(id, opts = {}) {
     const preset = PROSODY_PRESETS[cue.prosody] || PROSODY_PRESETS.natural;
     const cueSpeed = Number((speed * (cue.speedMul || preset.speedMul)).toFixed(3));
     const cuePitch = cue.pitch || preset.pitch;
+    const cueEffect = cue.effect || 'none';
+    const cueMaxSeconds = Number(cue.maxSeconds || 0);
+    const cueTidy = Boolean(cue.tidyPauses || tidyPausesAll || cueMaxSeconds > 0);
     const cacheKey = sha256Text(
-      JSON.stringify({ pronouncedText, voiceId, speed: cueSpeed, pitch: cuePitch, temperature, seed, engine: health.engine })
+      JSON.stringify({
+        pronouncedText,
+        voiceId,
+        speed: cueSpeed,
+        pitch: cuePitch,
+        temperature,
+        seed,
+        engine: health.engine,
+        effect: cueEffect,
+        maxSeconds: cueMaxSeconds,
+        tidy: cueTidy,
+      })
     );
     const partWav = path.join(partsDir, `${nn}.wav`);
     const cachedEntry = oldManifest.cues?.[String(cue.n)];
@@ -265,6 +277,19 @@ export async function runVoiceStage(id, opts = {}) {
         language: 'vi',
       });
       fs.writeFileSync(partWav, res.wavBuffer);
+      if (cueTidy) {
+        const fitRes = await fitAudioToSlot(partWav, partWav, {
+          slotSec: cueMaxSeconds,
+          maxPause: Number(cue.maxPause || 0.3),
+        });
+        if (fitRes.factor > 1.0005 || fitRes.rawSec - fitRes.finalSec > 0.05) {
+          console.log(`[voice] fit cue ${cue.n}: ${fitRes.rawSec.toFixed(2)}s -> ${fitRes.finalSec.toFixed(2)}s (${fitRes.status}, x${fitRes.factor})`);
+        }
+      }
+      if (cueEffect && cueEffect !== 'none') {
+        await applyAudioEffects(partWav, partWav, { preset: cueEffect });
+        console.log(`[voice] fx cue ${cue.n}: preset="${cueEffect}"`);
+      }
       // Persist cache entry immediately so interruptions never lose generated audio
       oldManifest.cues = oldManifest.cues || {};
       oldManifest.cues[String(cue.n)] = { cacheKey, partFile: `voice/parts/${nn}.wav` };
@@ -400,6 +425,10 @@ export async function runVoiceStage(id, opts = {}) {
     '-c:a', 'pcm_s16le', '-ar', String(targetSampleRate),
     masterWav,
   ]);
+  if (voiceFx && voiceFx !== 'none') {
+    await applyAudioEffects(masterWav, masterWav, { preset: voiceFx });
+    console.log(`[voice] Áp dụng hậu kỳ giọng đọc (master voiceFx="${voiceFx}") -> voice.wav`);
+  }
 
   const timing = {
     version: 1,

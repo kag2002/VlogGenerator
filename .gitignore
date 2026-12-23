@@ -26,6 +26,8 @@
 node_modules/
 .venv/
 .cache/
+__pycache__/
+*.pyc
 .env
 .env.*
 *.log

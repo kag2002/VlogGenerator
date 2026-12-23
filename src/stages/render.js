@@ -1,9 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { getFfmpegPath, getFfprobePath, getProjectDir } from '../utils/paths.js';
 import { mapPool, runCmd } from '../utils/exec.js';
 import { appendRun, markStageDone, readProjectState } from '../utils/state.js';
 import { loadTheme, renderOverlaysToPngs } from '../overlays/render-overlays.js';
+
+let _vtSupported = null;
+function supportsVideoToolbox(ffmpeg) {
+  if (process.env.VLOG_ENCODER === 'libx264') return false;
+  if (process.platform !== 'darwin') return false;
+  if (_vtSupported !== null) return _vtSupported;
+  try {
+    const out = execFileSync(ffmpeg, ['-hide_banner', '-encoders'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    _vtSupported = out.includes('h264_videotoolbox');
+  } catch {
+    _vtSupported = false;
+  }
+  return _vtSupported;
+}
+
+function getVideoEncoderArgs(ffmpeg, { isFinal = false } = {}) {
+  if (supportsVideoToolbox(ffmpeg)) {
+    return ['-c:v', 'h264_videotoolbox', '-q:v', isFinal ? '70' : '78', '-allow_sw', '1', '-pix_fmt', 'yuv420p'];
+  }
+  return ['-c:v', 'libx264', '-preset', isFinal ? 'medium' : 'fast', '-crf', isFinal ? '19' : '16', '-pix_fmt', 'yuv420p'];
+}
 
 export function formatSrtTime(sec) {
   const ms = Math.max(0, Math.round(sec * 1000));
@@ -147,7 +169,7 @@ async function renderClipSegment({ clip, media, ingestItem, sourceRoot, width, h
     '-frames:v', String(lenFrames),
     '-r', String(fps), '-vsync', 'cfr',
     '-an',
-    '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    ...getVideoEncoderArgs(ffmpeg, { isFinal: false }),
     outVideo
   );
   await runCmd(ffmpeg, vArgs);
@@ -217,7 +239,7 @@ async function applyOverlaysChunked(inVideo, overlayAssets, fps, workDir, outVid
       '-filter_complex', filters.join(';'),
       '-map', `[${prevLabel}]`,
       '-r', String(fps), '-vsync', 'cfr',
-      '-c:v', 'libx264', '-preset', isLast ? 'medium' : 'fast', '-crf', isLast ? '19' : '16', '-pix_fmt', 'yuv420p',
+      ...getVideoEncoderArgs(ffmpeg, { isFinal: isLast }),
       '-an',
       nextOut
     );
@@ -230,11 +252,11 @@ function buildBgmVolumeExpr(voiceTiming) {
   if (!voiceTiming || !Array.isArray(voiceTiming.cues)) return '0.14';
   const fps = voiceTiming.fps || 30;
   // Mute BGM during nat-audio cues (piano, live band, speech) and boost slightly during silent intro
-  let expr = '0.13';
+  let expr = '0.22';
   const introCue = voiceTiming.cues[0];
   if (introCue?.silent && introCue.audio !== 'nat') {
     const tEnd = (introCue.frames / fps).toFixed(2);
-    expr = `if(lt(t,${tEnd}),0.34,${expr})`;
+    expr = `if(lt(t,${tEnd}),0.42,${expr})`;
   }
   for (const c of voiceTiming.cues) {
     if (c.silent && c.audio === 'nat') {
@@ -276,18 +298,18 @@ async function mixAndNormalizeAudio({ voiceWav, clipAudioTrack, musicPath, voice
 
   await runCmd(ffmpeg, [...inputs, '-filter_complex', filter, '-map', '[mixed]', '-c:a', 'pcm_s16le', rawMix]);
 
-  // Two-pass loudnorm to hit -14 LUFS +/- 1 LU, TP <= -1.0 dBTP
+  // Two-pass loudnorm to hit -14 LUFS +/- 1 LU, TP <= -1.0 dBTP (target -1.6 to leave AAC headroom)
   const pass1 = await runCmd(ffmpeg, [
     '-i', rawMix,
-    '-af', `loudnorm=I=${loudness}:TP=-1.0:LRA=11:print_format=json`,
+    '-af', `loudnorm=I=${loudness}:TP=-1.6:LRA=11:print_format=json`,
     '-f', 'null', '-',
   ]);
   const jsonMatch = pass1.stderr.match(/\{[\s\S]*?"input_i"[\s\S]*?\}/);
-  let normFilter = `loudnorm=I=${loudness}:TP=-1.0:LRA=11`;
+  let normFilter = `loudnorm=I=${loudness}:TP=-1.6:LRA=11`;
   if (jsonMatch) {
     const m = JSON.parse(jsonMatch[0]);
     if (m.input_i !== '-inf') {
-      normFilter = `loudnorm=I=${loudness}:TP=-1.0:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+      normFilter = `loudnorm=I=${loudness}:TP=-1.6:LRA=11:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
     }
   }
 
@@ -382,7 +404,7 @@ export async function inspectRenderedMp4(mp4Path, { expectedWidth, expectedHeigh
   };
 }
 
-async function renderOneAspect({ id, aspect, edl, mediaIndex, ingestData, voiceTiming, sourceRoot, musicPath, noCaptions, loudness }) {
+async function renderOneAspect({ id, aspect, edl, mediaIndex, ingestData, voiceTiming, sourceRoot, musicPath, noCaptions, loudness, styleId = null }) {
   const projectDir = getProjectDir(id);
   const fps = edl.fps || 30;
   const width = aspect === '9:16' ? 1080 : 1920;
@@ -433,7 +455,7 @@ async function renderOneAspect({ id, aspect, edl, mediaIndex, ingestData, voiceT
 
   // Render overlays & composite
   const overlays = (edl.overlays || []).filter((o) => !(noCaptions && o.type === 'Caption'));
-  const overlayAssets = await renderOverlaysToPngs(overlays, { width, height, theme: loadTheme() });
+  const overlayAssets = await renderOverlaysToPngs(overlays, { width, height, theme: loadTheme(null, styleId) });
   const overlaidVideo = path.join(workDir, 'overlaid.mp4');
   await applyOverlaysChunked(baseVideo, overlayAssets, fps, workDir, overlaidVideo);
 
@@ -496,9 +518,15 @@ export async function runRenderStage(id, opts = {}) {
   const aspectOpt = opts.aspect || state.config.aspect || '16:9';
   const aspects = aspectOpt === 'both' ? ['16:9', '9:16'] : [aspectOpt];
   const musicOpt = opts.music ?? state.config.music ?? 'none';
-  const musicPath = musicOpt && musicOpt !== 'none'
-    ? (path.isAbsolute(musicOpt) ? musicOpt : path.join(state.config.sourceRoot, musicOpt))
-    : null;
+  let musicPath = null;
+  if (musicOpt && musicOpt !== 'none') {
+    if (path.isAbsolute(musicOpt)) {
+      musicPath = musicOpt;
+    } else {
+      const inProject = path.join(projectDir, musicOpt);
+      musicPath = fs.existsSync(inProject) ? inProject : path.join(state.config.sourceRoot, musicOpt);
+    }
+  }
   const noCaptions = Boolean(opts['no-captions']);
   const loudness = Number(opts.loudness ?? -14);
 
@@ -525,6 +553,7 @@ export async function runRenderStage(id, opts = {}) {
       musicPath,
       noCaptions,
       loudness,
+      styleId: state.config?.style || null,
     });
     outputs.push(res);
   }

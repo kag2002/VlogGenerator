@@ -10,13 +10,23 @@ function findBinary(name) {
   }
 }
 
+export const AGENT_PROVIDER_ORDER = ['claude', 'codex', 'gemini', 'agy'];
+
 export function detectAgentProvider(preferred = process.env.VLOG_AGENT_PROVIDER) {
-  const order = preferred ? [preferred] : ['claude', 'codex', 'agy'];
+  const pref = String(preferred || '').trim();
+  const order = !pref || pref === 'auto' ? AGENT_PROVIDER_ORDER : [pref];
   for (const name of order) {
     const bin = findBinary(name);
     if (bin) return { name, bin };
   }
   return null;
+}
+
+export function listAgentProviders() {
+  return AGENT_PROVIDER_ORDER.map((name) => {
+    const bin = findBinary(name);
+    return { name, installed: Boolean(bin), bin };
+  });
 }
 
 /**
@@ -41,6 +51,11 @@ export function buildProviderCommand(provider, { prompt, readOnly = false, cwd =
       args.push('--sandbox', 'workspace-write');
     }
     args.push(prompt);
+    return { bin: provider.bin, args, cwd };
+  }
+
+  if (provider.name === 'gemini') {
+    const args = ['-p', prompt];
     return { bin: provider.bin, args, cwd };
   }
 

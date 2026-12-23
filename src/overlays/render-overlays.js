@@ -4,8 +4,12 @@ import { chromium } from 'playwright-core';
 import { CACHE_DIR, VLOG_DIR, getChromePath } from '../utils/paths.js';
 import { sha256Text } from '../utils/manifest.js';
 import { renderOverlayHtml } from './components.js';
+import { loadThemeForStyle } from '../styles/presets.js';
 
-export function loadTheme(customPath = null) {
+export function loadTheme(customPath = null, styleId = null) {
+  if (styleId) {
+    return loadThemeForStyle(styleId, customPath);
+  }
   const p = customPath || path.join(VLOG_DIR, 'theme.json');
   return JSON.parse(fs.readFileSync(p, 'utf8'));
 }

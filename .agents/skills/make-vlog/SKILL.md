@@ -21,15 +21,18 @@ description: Quy trình chuẩn từng stage cho agent khi dựng vlog trong Vlo
 4. Dừng để người dùng duyệt: `npm run vlog -- approve <id> script`.
 
 ## Stage 3: Giọng đọc (`voice`)
-- Do runner thực hiện hoàn toàn (CIT Voice Studio hoặc Edge-TTS CIT bridge với giọng nữ trẻ trung tinh nghịch `Hoài My (Nữ - Trẻ trung tinh nghịch)` + prosody theo từng cue -> cache sha256 theo câu -> `faster-whisper` batch align mốc từng từ -> ghép `voice.wav` chuẩn biên frame 30 fps -> ghi `frames` thật vào `cues.json`).
+- **Giọng AI:** Do runner thực hiện (CIT Voice Studio hoặc Edge-TTS CIT bridge với giọng nữ trẻ trung tinh nghịch `Hoài My (Nữ - Trẻ trung tinh nghịch)` + prosody theo từng cue -> cache sha256 theo câu -> `faster-whisper` batch align mốc từng từ -> ghép `voice.wav` chuẩn biên frame 30 fps -> ghi `frames` thật vào `cues.json`).
+- **Giọng đọc thật (thu âm 1 file `.m4a`/`.wav`):** Dùng `faster-whisper` tách lời theo mốc từ, cắt bỏ các đoạn đọc lại/vấp/từ lặp, cắt khoảng lặng suy nghĩ nội câu (`> 0.14s-0.18s`) bằng `src/python/audio_fit.py`, có thể tăng tốc nhẹ `1.15x-1.18x` giữ cao độ nếu nhịp đọc chậm, lọc sạch và cân bằng động lực bằng `src/python/audio_effects.py` (`pedalboard`: `highpass` + `compressor` + `gain`).
 - Rà bảng điểm Whisper từng câu; sửa phiên âm và sinh lại các câu điểm thấp cho tới khi không còn cảnh báo `< 0.65`.
 
 ## Stage 4: Dựng EDL & QA Thị giác (`edit`, `verify`, `qa-visual`)
 1. Dựng hoặc tinh chỉnh `projects/<id>/edl.json` bám sát `voice.timing.json`:
    - `duration === voiceTiming.totalFrames`.
    - Cắt trước đầu từ khóa vài frame, không cắt giữa từ.
-   - Mọi ảnh/video khác tỉ lệ 16:9 (dọc, vuông 1:1, 4:3, siêu rộng) hiển thị `contain` đủ 100% khung hình trên nền mờ (không crop mất chủ thể, không viền đen); ảnh tĩnh dùng Ken Burns 2x supersampling mượt, không rung.
+   - Chọn tỉ lệ khung hình theo đa số clip nguồn (`9:16` khi phần lớn quay dọc điện thoại để tràn viền 100%, `16:9` khi quay ngang). Không lặp lại cùng một clip quá nhiều lần; nếu bỏ cảnh quay nhạy cảm/không an toàn thì phải cắt luôn câu thoại nhắc đến cảnh đó.
+   - Mọi ảnh/video khác tỉ lệ đích hiển thị `contain` đủ 100% khung hình trên nền mờ (không crop mất chủ thể, không viền đen); ảnh tĩnh dùng Ken Burns 2x supersampling mượt, không rung.
    - Phụ đề `Caption` chữ trắng nổi `Be Vietnam Pro` 800 viền tối mềm (không hộp xám AI slop), <= 2 dòng x 42 ký tự, không chồng frame, ngắt theo dấu câu, nằm trong safe zone 5%.
+   - Rà phụ đề loại bỏ câu văn mẫu, cảm giác marketing, lời chào kết lặp 2 lần hoặc sai tên địa điểm.
 2. Chạy `npm run verify -- <id>` để kiểm tra toàn bộ ràng buộc và xuất ảnh `qa/auto/cue-NN-{a,b,c}.png` + `qa/auto/index.html`.
 3. Chạy phiên QA độc lập (chỉ đọc, context sạch) trên packet ở thư mục tạm ngoài `vlog/`. Trả JSON finding `[{ cue, code, severity, message }]` với `code` cố định (`text-overflow`, `overlap`, `unreadable`, `covers-face`, `bad-crop`, `black-bars`, `jump-cut`, `shaky`, `exposure`, `off-story`, `repetitive`, `other`).
 4. Còn `blocker` hoặc `major` -> sửa `edl.json` -> verify + QA lại. Hết lỗi chặn mới cho phép `npm run vlog -- approve <id> edit`.

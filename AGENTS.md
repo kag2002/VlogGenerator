@@ -10,11 +10,16 @@
 7. **QA thị giác thực sự:** Luôn mở xem ảnh trong `qa/plan/`, `qa/auto/` và `qa/final/` sau khi chạy verify/render.
 8. **Minh bạch AI:** `deliver/DESCRIPTION.md` và `PROMPTS.md` bắt buộc ghi rõ dòng `Giọng đọc được tạo bằng AI (CIT Voice Studio · <engine> · <voice>)`.
 
-## 2. Nguyên tắc vận hành & chuẩn chất lượng mặc định (đóng gói từ bản v3)
-- **Giọng trước, hình sau:** Khóa lời (`cues.json`) -> sinh giọng có `prosody` từng câu (CIT Voice Studio hoặc Edge-TTS bridge giọng `Hoài My (Nữ - Trẻ trung tinh nghịch)`) -> đo khớp `faster-whisper` (`min >= 0.65`) -> dựng `edl.json` bám đúng frame thật -> verify + QA thị giác -> render MP4 + nhạc nền ducking thông minh -> bàn giao.
-- **Không crop & không rung:** Mọi ảnh/video khác tỉ lệ 16:9 (dọc, vuông 1:1, 4:3, siêu rộng) hiển thị `contain` đủ 100% khung hình trên nền blur; ảnh tĩnh dùng Ken Burns 2x supersampling chống rung.
+## 2. Nguyên tắc vận hành & chuẩn chất lượng mặc định (đóng gói từ bản v3+)
+- **Giọng trước, hình sau:** Khóa lời (`cues.json`) -> sinh giọng AI (CIT Voice Studio hoặc Edge-TTS bridge giọng `Hoài My (Nữ - Trẻ trung tinh nghịch)`) **hoặc cắt ghép từ bản thu giọng thật của người dùng** -> xử lý hậu kỳ `pedalboard` (`src/python/audio_effects.py`) & cắt khoảng lặng/từ lặp (`src/python/audio_fit.py`, có thể tăng tốc nhẹ `1.15x-1.18x` giữ cao độ) -> đo khớp `faster-whisper` (`min >= 0.65`) -> dựng `edl.json` bám đúng frame thật -> verify + QA thị giác -> render MP4 + nhạc nền ducking thông minh -> bàn giao.
+- **Tỉ lệ khung hình theo đa số tư liệu:** Nếu phần lớn clip gốc quay dọc (`9:16` bằng điện thoại), xuất mặc định bản dọc `9:16` (`1080x1920`) để tràn viền 100%, tránh nền mờ 2 bên không cần thiết. Chỉ ảnh/clip khác tỉ lệ mới dùng `contain` trên nền blur; ảnh tĩnh dùng Ken Burns 2x supersampling chống rung.
+- **Tăng tốc phần cứng & âm lượng an toàn:** Tự động dùng `h264_videotoolbox` trên macOS Apple Silicon (fallback `libx264` trên máy khác, hoặc ép bằng `VLOG_ENCODER=libx264`), chuẩn hóa `loudnorm` mục tiêu `-14 LUFS` với `TP=-1.6` để tránh AAC overshoot vượt `-1.0 dBTP`.
+- **Biên tập sạch & an toàn nội dung (lưu ý của người dùng):**
+  - Không lặp lại cùng một clip quá nhiều lần; cắt bỏ đoạn nói thừa, văn mẫu, cảm giác marketing ("mình quay chậm lại cho các bạn xem"), lặp lời chào kết.
+  - Khi cắt bỏ cảnh quay nhạy cảm/vi phạm an toàn (ví dụ người ngồi xe máy không đội mũ bảo hiểm), phải cắt đồng bộ cả câu thoại nhắc đến chi tiết đó.
+  - Kiểm tra kỹ danh xưng địa điểm/tòa nhà và chi tiết sự kiện theo đúng thực tế người dùng cung cấp.
 - **Không AI slop:** Phụ đề chữ trắng nổi `Be Vietnam Pro` 800 viền tối mềm (không hộp xám), chỉ đặt 4-5 dấu chương tối giản (`chapterStamp`), không gắn nhãn hộp màu đại trà.
-- **Nhạc nền thông minh:** Tự tạo bằng `src/python/generate_vlog_bgm.py` (hoặc file người dùng đưa), tự hạ dưới lời đọc và tắt hẳn trong đoạn âm thanh gốc `nat` (piano, guitar, ban nhạc, lời nói gốc).
+- **Nhạc nền thông minh:** Tự tạo bằng `src/python/generate_vlog_bgm.py` (nhịp tươi sáng `112-114 BPM`, ưu tiên tìm file trong `projects/<id>/music/`), mức `0.22` dưới lời đọc, `0.42` lúc intro và tắt hẳn (`0.0`) trong đoạn âm thanh gốc `nat`.
 - Dừng đúng 3 điểm duyệt của người dùng: `events`, `script`, `edit`.
 
 ## 3. Lệnh CLI chuẩn (chạy trong `vlog/`)

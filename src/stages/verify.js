@@ -226,7 +226,7 @@ export async function runVerify(id, { skipFrames = false } = {}) {
   const ingestPath = path.join(projectDir, 'ingest.json');
   const ingestData = fs.existsSync(ingestPath) ? JSON.parse(fs.readFileSync(ingestPath, 'utf8')) : { media: [] };
 
-  const theme = loadTheme();
+  const theme = loadTheme(null, state.config?.style || null);
   const res = validateEdl({ edl, mediaIndex, voiceTiming, sourceRoot: state.config.sourceRoot, theme });
 
   // Verify source manifest SHA-1 if project uses default source root

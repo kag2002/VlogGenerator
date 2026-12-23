@@ -4,6 +4,7 @@ import { DEFAULT_SOURCE_ROOT, SOURCE_MANIFEST_PATH, getProjectDir } from '../uti
 import { verifySourceManifest } from '../utils/manifest.js';
 import { appendRun, getLatestFeedbackByKey, markStageDone, readProjectState, readRuns } from '../utils/state.js';
 import { buildSrtAndTranscript, formatMmSs } from './render.js';
+import { normalizeHashtags, readChallenge } from '../challenge/challenge.js';
 
 export function buildChapters(voiceTiming) {
   const fps = voiceTiming.fps || 30;
@@ -36,8 +37,28 @@ export function buildChapters(voiceTiming) {
 
 export function validateDeliverables(projectDir, id) {
   const errors = [];
+  let aspect = '16:9';
+  const statePath = path.join(projectDir, 'state.json');
+  if (fs.existsSync(statePath)) {
+    try {
+      const st = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      aspect = st?.config?.aspect || '16:9';
+    } catch {
+      // ignore
+    }
+  }
+
+  const renderFiles = [];
+  if (aspect === '9:16') {
+    renderFiles.push(`render/${id}-9x16.mp4`);
+  } else if (aspect === 'both') {
+    renderFiles.push(`render/${id}.mp4`, `render/${id}-9x16.mp4`);
+  } else {
+    renderFiles.push(`render/${id}.mp4`);
+  }
+
   const required = [
-    `render/${id}.mp4`,
+    ...renderFiles,
     `render/${id}.srt`,
     'deliver/transcript.txt',
     'deliver/chapters.txt',
@@ -70,7 +91,54 @@ export function validateDeliverables(projectDir, id) {
   return { ok: errors.length === 0, errors };
 }
 
-export async function runDeliverStage(id) {
+function buildDynamicPublishData({ id, title, idea, chapters, aiLine, challenge }) {
+  const cp = challenge?.parsed || {};
+  const chTitle = cp.title || '';
+  const summaryLine =
+    (idea && idea.trim()) ||
+    (cp.objectives?.length ? cp.objectives[0] : '') ||
+    `Hành trình thật được kể lại từ những khoảnh khắc đáng nhớ trong ${title}.`;
+
+  const titles = [
+    title,
+    chTitle && chTitle.toLowerCase() !== title.toLowerCase() ? `${title} | ${chTitle}` : `${title} (Vlog hành trình thật)`,
+    chapters[1]?.title ? `${title}: Từ ${chapters[0]?.title || 'khởi đầu'} đến ${chapters[chapters.length - 1]?.title || 'kết quả'}` : `${title} | Góc nhìn thực tế`,
+  ];
+
+  const shortHeadline = title.replace(/[?!.]+$/, '').toUpperCase().slice(0, 42);
+  const thumbnailTexts = [
+    shortHeadline || id.toUpperCase(),
+    chTitle ? chTitle.toUpperCase().slice(0, 42) : 'NHẬT KÝ HÀNH TRÌNH THẬT',
+    'CÂU CHUYỆN ĐẰNG SAU VIDEO NÀY',
+  ];
+
+  const descParts = [summaryLine];
+  if (cp.angles?.length) {
+    descParts.push(`Góc nhìn chia sẻ: ${cp.angles.slice(0, 2).join('; ')}.`);
+  }
+  if (cp.mandatoryComment) {
+    descParts.push('', `CTA: ${cp.mandatoryComment}`);
+  }
+  descParts.push(
+    '',
+    'Các mốc chính:',
+    ...chapters.map((c) => `${formatMmSs(c.startSec)} ${c.title}`),
+    '',
+    aiLine
+  );
+
+  const baseTags = ['#VlogHanhTrinh', '#VlogStudio'];
+  const hashtags = normalizeHashtags([...(cp.requiredHashtags || []), ...baseTags]);
+
+  return {
+    titles: [...new Set(titles.filter(Boolean))],
+    thumbnailTexts: [...new Set(thumbnailTexts.filter(Boolean))],
+    description: descParts.join('\n'),
+    hashtags,
+  };
+}
+
+export async function runDeliverStage(id, opts = {}) {
   const startedAt = new Date().toISOString();
   const state = readProjectState(id);
   const projectDir = getProjectDir(id);
@@ -109,49 +177,44 @@ ${aiLine}
 `;
   fs.writeFileSync(path.join(deliverDir, 'DESCRIPTION.md'), descriptionMd, 'utf8');
 
-  // 3b. PUBLISH.json (Titles, Thumbnail texts, Social description, Hashtags)
+  // 3b. PUBLISH.json (never overwrite user-edited PUBLISH.json unless --force-publish)
   const publishPath = path.join(deliverDir, 'PUBLISH.json');
-  const publishData = {
-    titles: [
-      `${title} Từ dev ngồi gõ code đến Lab Coach và cúp NASA Space Apps Challenge`,
-      `Đi học AI cho vui, ai ngờ mở khóa cả một thế giới | ${title}`,
-      `Từ đi lính hành quân tới AI Thực chiến tại VinUni: Một năm thay đổi hoàn toàn`,
-      `Học hết sức, chơi hết mình ở AI Thực chiến có gì vui? (Vlog hành trình thật)`,
-    ],
-    thumbnailTexts: [
-      'TÔI LÀ AI SAU AI THỰC CHIẾN?',
-      'ĐI HỌC AI... ẴM LUÔN CÚP NASA!',
-      'TỪ DEV -> ĐI LÍNH -> AI THỰC CHIẾN',
-      'HỌC AI MÀ VUI THẾ NÀY Á?',
-    ],
-    description: [
-      `Nếu ai hỏi mình là ai sau AI Thực chiến, chắc không trả lời gọn trong một chức danh được.`,
-      `Từ một lập trình viên quen ngồi nhìn màn hình, rẽ ngang đi lính học sĩ quan dự bị, rồi liều mình ứng tuyển AI Thực chiến tại VinUni: đi thi, tự chở đồ lên trọ, làm Lab Coach đi tuần bắt học viên ngủ gục, thức xuyên đêm Hackathon, host sân khấu một nghìn học viên, lần đầu được tri ân 20/11 và mang về chiếc cúp NASA Space Apps Challenge.`,
-      `Nếu bạn đang là sinh viên, dev hay người trẻ muốn bước ra khỏi vùng an toàn để học AI theo kiểu thực chiến thật sự, hy vọng chiếc vlog nhỏ này sẽ tiếp thêm động lực cho bạn!`,
-      '',
-      'Các mốc chính:',
-      ...chapters.map((c) => `${formatMmSs(c.startSec)} ${c.title}`),
-      '',
-      aiLine,
-    ].join('\n'),
-    hashtags: [
-      '#AIThucChien',
-      '#AIinAction',
-      '#VinUni',
-      '#HocAI',
-      '#TriTueNhanTao',
-      '#LapTrinhVien',
-      '#DevVietnam',
-      '#SinhVienIT',
-      '#TechVlog',
-      '#Hackathon',
-      '#NASASpaceAppsChallenge',
-      '#LabCoach',
-      '#BuocRaKhoiVungAnToan',
-      '#VlogHanhTrinh',
-    ],
-  };
-  fs.writeFileSync(publishPath, JSON.stringify(publishData, null, 2) + '\n', 'utf8');
+  const forcePublish = Boolean(opts['force-publish'] || opts.forcePublish);
+  const challenge = readChallenge(id);
+  const generatedPublish = buildDynamicPublishData({
+    id,
+    title,
+    idea: state.config?.idea || '',
+    chapters,
+    aiLine,
+    challenge,
+  });
+
+  if (!fs.existsSync(publishPath) || forcePublish) {
+    fs.writeFileSync(publishPath, JSON.stringify(generatedPublish, null, 2) + '\n', 'utf8');
+  } else {
+    let existing = {};
+    try {
+      existing = JSON.parse(fs.readFileSync(publishPath, 'utf8'));
+    } catch {
+      existing = {};
+    }
+    const mergedTags = normalizeHashtags([
+      ...(Array.isArray(existing.hashtags) ? existing.hashtags : []),
+      ...(challenge?.parsed?.requiredHashtags || []),
+    ]);
+    const preserved = {
+      titles: Array.isArray(existing.titles) && existing.titles.length ? existing.titles : generatedPublish.titles,
+      thumbnailTexts: Array.isArray(existing.thumbnailTexts) && existing.thumbnailTexts.length
+        ? existing.thumbnailTexts
+        : generatedPublish.thumbnailTexts,
+      description: typeof existing.description === 'string' && existing.description.trim()
+        ? existing.description
+        : generatedPublish.description,
+      hashtags: mergedTags.length ? mergedTags : generatedPublish.hashtags,
+    };
+    fs.writeFileSync(publishPath, JSON.stringify(preserved, null, 2) + '\n', 'utf8');
+  }
 
   // 4. PROMPTS.md (Production log)
   const runs = readRuns(id);
